@@ -1,0 +1,32 @@
+name: Notify OneFlow on Issue Comment
+
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send notification to OneFlow
+        run: |
+          COMMENT_BODY=$(echo '${{ github.event.comment.body }}' | jq -Rs .)
+          
+          curl -X POST ${{ secrets.ONEFLOW_API_URL }}/api/notifications \
+            -H "Authorization: Bearer ${{ secrets.ONEFLOW_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"type\": \"TASK_COMMENT\",
+              \"message\": \"New comment on issue #${{ github.event.issue.number }} by ${{ github.event.comment.user.login }}\",
+              \"taskId\": \"${{ github.event.issue.number }}\",
+              \"metadata\": {
+                \"commentId\": ${{ github.event.comment.id }},
+                \"commentUrl\": \"${{ github.event.comment.html_url }}\",
+                \"commentBody\": $COMMENT_BODY
+              }
+            }" || echo "Notification failed - continuing"
+
+      - name: Log notification
+        run: |
+          echo "Sent notification for comment on issue #${{ github.event.issue.number }}"
+

@@ -14,7 +14,8 @@ export default function Login() {
     email: '',
     password: '',
     name: '',
-    role: 'MEMBER'
+    role: 'MEMBER',
+    githubUsername: ''
   });
 
   if (user) return <Navigate to="/dashboard" />;
@@ -24,7 +25,12 @@ export default function Login() {
     setLoading(true);
     try {
       if (isSignup) {
-        await signup(form);
+        // Trim GitHub username if provided
+        const signupData = {
+          ...form,
+          githubUsername: form.githubUsername ? form.githubUsername.trim() : ''
+        };
+        await signup(signupData);
         addToast('Account created successfully!', 'success');
       } else {
         await login(form.email, form.password);
@@ -92,17 +98,27 @@ export default function Login() {
             />
 
             {isSignup && (
-              <Select
-                label="Role"
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-                required
-              >
-                <option value="MEMBER">Team Member</option>
-                <option value="MANAGER">Manager</option>
-                <option value="SALES">Sales</option>
-                <option value="ADMIN">Administrator</option>
-              </Select>
+              <>
+                <Select
+                  label="Role"
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  required
+                >
+                  <option value="MEMBER">Team Member</option>
+                  <option value="MANAGER">Manager</option>
+                  <option value="SALES">Sales</option>
+                  <option value="ADMIN">Administrator</option>
+                </Select>
+
+                <Input
+                  label="GitHub Username"
+                  placeholder="your-github-username"
+                  value={form.githubUsername}
+                  onChange={(e) => setForm({ ...form, githubUsername: e.target.value })}
+                  helperText="Optional: Link your GitHub account for automatic issue assignment"
+                />
+              </>
             )}
 
             <Button
@@ -119,7 +135,16 @@ export default function Login() {
           <div className="mt-6 text-center">
             <button
               type="button"
-              onClick={() => setIsSignup(!isSignup)}
+              onClick={() => {
+                setIsSignup(!isSignup);
+                setForm({
+                  email: '',
+                  password: '',
+                  name: '',
+                  role: 'MEMBER',
+                  githubUsername: ''
+                });
+              }}
               className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium"
             >
               {isSignup

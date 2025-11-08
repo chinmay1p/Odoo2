@@ -4,7 +4,7 @@ import api from '../../api';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import Card, { CardHeader, CardTitle, CardContent } from '../../components/Card.jsx';
 import Button from '../../components/Button.jsx';
-import Input, { Select, Textarea } from '../../components/Input.jsx';
+import Input, { Select, Textarea, Checkbox } from '../../components/Input.jsx';
 import Modal from '../../components/Modal.jsx';
 import Table from '../../components/Table.jsx';
 import { StatusBadge } from '../../components/Badge.jsx';
@@ -26,8 +26,13 @@ export default function ProjectList() {
     budgetCents: 0,
     status: 'PLANNING',
     startDate: '',
-    endDate: ''
+    endDate: '',
+    githubRepo: '',
+    githubAutoCreateIssues: false,
+    githubDefaultLabels: '',
+    githubDefaultMilestone: ''
   });
+  const [showGitHubSection, setShowGitHubSection] = useState(false);
 
   useEffect(() => {
     loadProjects();
@@ -50,7 +55,14 @@ export default function ProjectList() {
     try {
       const data = {
         ...form,
-        budgetCents: parseInt(form.budgetCents) * 100 // Convert to cents
+        budgetCents: parseInt(form.budgetCents) * 100, // Convert to cents
+        // Only include GitHub fields if repository is provided
+        githubRepo: form.githubRepo?.trim() || undefined,
+        githubAutoCreateIssues: form.githubAutoCreateIssues || false,
+        githubDefaultLabels: form.githubDefaultLabels?.trim()
+          ? form.githubDefaultLabels.split(',').map((l) => l.trim()).filter(Boolean)
+          : undefined,
+        githubDefaultMilestone: form.githubDefaultMilestone?.trim() || undefined,
       };
       await api.post('/projects', data);
       addToast('Project created successfully!', 'success');
@@ -62,8 +74,13 @@ export default function ProjectList() {
         budgetCents: 0,
         status: 'PLANNING',
         startDate: '',
-        endDate: ''
+        endDate: '',
+        githubRepo: '',
+        githubAutoCreateIssues: false,
+        githubDefaultLabels: '',
+        githubDefaultMilestone: ''
       });
+      setShowGitHubSection(false);
       loadProjects();
     } catch (error) {
       addToast(error.response?.data?.error || 'Failed to create project', 'error');
@@ -241,19 +258,31 @@ export default function ProjectList() {
       {/* Create Project Modal */}
       <Modal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          setShowGitHubSection(false);
+        }}
         title="Create New Project"
         size="lg"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                setModalOpen(false);
+                setShowGitHubSection(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button onClick={handleSubmit}>Create Project</Button>
+            <Button type="submit" form="create-project-form">
+              Create Project
+            </Button>
           </>
         }
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form id="create-project-form" onSubmit={handleSubmit} className="space-y-4">
           <Input
             label="Project Title"
             placeholder="Enter project name"
@@ -313,6 +342,78 @@ export default function ProjectList() {
               value={form.endDate}
               onChange={(e) => setForm({ ...form, endDate: e.target.value })}
             />
+          </div>
+
+          {/* GitHub Integration Section */}
+          <div className="border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                  GitHub Integration
+                </h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  Link a GitHub repository to automatically create issues from Slack tasks
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGitHubSection(!showGitHubSection)}
+                className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-sm font-medium"
+              >
+                {showGitHubSection ? 'Hide' : 'Show'}
+              </button>
+            </div>
+
+            {showGitHubSection && (
+              <div className="space-y-4 bg-gray-50 dark:bg-gray-800/50 p-4 rounded-lg">
+                <Input
+                  label="GitHub Repository"
+                  placeholder="owner/repo or https://github.com/owner/repo"
+                  value={form.githubRepo}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setForm({ ...form, githubRepo: value });
+                    // Auto-show advanced options when repo is entered
+                    if (value.trim() && !showGitHubSection) {
+                      setShowGitHubSection(true);
+                    }
+                  }}
+                  helperText="Enter repository in format: owner/repo (e.g., myorg/myrepo or https://github.com/myorg/myrepo)"
+                />
+
+                {form.githubRepo?.trim() && (
+                  <>
+                    <Checkbox
+                      label="Automatically create GitHub issues when tasks are assigned via Slack"
+                      checked={form.githubAutoCreateIssues}
+                      onChange={(e) =>
+                        setForm({ ...form, githubAutoCreateIssues: e.target.checked })
+                      }
+                    />
+
+                    <Input
+                      label="Default Labels (comma-separated)"
+                      placeholder="bug, enhancement, urgent"
+                      value={form.githubDefaultLabels}
+                      onChange={(e) =>
+                        setForm({ ...form, githubDefaultLabels: e.target.value })
+                      }
+                      helperText="Labels to automatically apply to GitHub issues (optional)"
+                    />
+
+                    <Input
+                      label="Default Milestone"
+                      placeholder="Sprint 1"
+                      value={form.githubDefaultMilestone}
+                      onChange={(e) =>
+                        setForm({ ...form, githubDefaultMilestone: e.target.value })
+                      }
+                      helperText="Default milestone for GitHub issues (optional)"
+                    />
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </form>
       </Modal>
