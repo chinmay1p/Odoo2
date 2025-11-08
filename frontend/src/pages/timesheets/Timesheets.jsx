@@ -26,6 +26,15 @@ export default function Timesheets() {
     notes: ''
   });
 
+  // Filter states
+  const [filters, setFilters] = useState({
+    status: 'ALL',
+    billable: 'ALL',
+    projectId: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+
   useEffect(() => {
     loadData();
   }, []);
@@ -76,9 +85,30 @@ export default function Timesheets() {
 
   const canApprove = ['ADMIN', 'MANAGER'].includes(user?.role);
 
-  const totalHours = timesheets.reduce((sum, t) => sum + t.hours, 0);
-  const billableHours = timesheets.filter(t => t.billable).reduce((sum, t) => sum + t.hours, 0);
-  const thisWeekHours = timesheets
+  // Filter timesheets based on filter criteria
+  const filteredTimesheets = timesheets.filter(timesheet => {
+    if (filters.status !== 'ALL' && timesheet.status !== filters.status) return false;
+    if (filters.billable !== 'ALL') {
+      const isBillable = filters.billable === 'TRUE';
+      if (timesheet.billable !== isBillable) return false;
+    }
+    if (filters.projectId !== 'ALL' && timesheet.projectId !== filters.projectId) return false;
+    if (filters.startDate) {
+      const timesheetDate = new Date(timesheet.date);
+      const startDate = new Date(filters.startDate);
+      if (timesheetDate < startDate) return false;
+    }
+    if (filters.endDate) {
+      const timesheetDate = new Date(timesheet.date);
+      const endDate = new Date(filters.endDate);
+      if (timesheetDate > endDate) return false;
+    }
+    return true;
+  });
+
+  const totalHours = filteredTimesheets.reduce((sum, t) => sum + t.hours, 0);
+  const billableHours = filteredTimesheets.filter(t => t.billable).reduce((sum, t) => sum + t.hours, 0);
+  const thisWeekHours = filteredTimesheets
     .filter(t => {
       const date = new Date(t.date);
       const now = new Date();
@@ -285,6 +315,81 @@ export default function Timesheets() {
         </Card>
       </div>
 
+      {/* Filters */}
+      <Card>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <Select
+              label="Status"
+              value={filters.status}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+            >
+              <option value="ALL">All Status</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="OVERRIDDEN">Overridden</option>
+            </Select>
+
+            <Select
+              label="Billable"
+              value={filters.billable}
+              onChange={(e) => setFilters({ ...filters, billable: e.target.value })}
+            >
+              <option value="ALL">All Types</option>
+              <option value="TRUE">Billable</option>
+              <option value="FALSE">Non-billable</option>
+            </Select>
+
+            <Select
+              label="Project"
+              value={filters.projectId}
+              onChange={(e) => setFilters({ ...filters, projectId: e.target.value })}
+            >
+              <option value="ALL">All Projects</option>
+              {projects.map(p => (
+                <option key={p.id} value={p.id}>{p.title}</option>
+              ))}
+            </Select>
+
+            <Input
+              label="Start Date"
+              type="date"
+              value={filters.startDate}
+              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+            />
+
+            <Input
+              label="End Date"
+              type="date"
+              value={filters.endDate}
+              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+            />
+          </div>
+
+          {(filters.status !== 'ALL' || filters.billable !== 'ALL' || filters.projectId !== 'ALL' || filters.startDate || filters.endDate) && (
+            <div className="mt-4 flex items-center gap-2">
+              <span className="text-sm text-gray-600 dark:text-gray-400">
+                Showing {filteredTimesheets.length} of {timesheets.length} timesheets
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilters({
+                  status: 'ALL',
+                  billable: 'ALL',
+                  projectId: 'ALL',
+                  startDate: '',
+                  endDate: ''
+                })}
+              >
+                Clear Filters
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Timesheets Table */}
       <Card>
         <CardHeader>
@@ -309,8 +414,8 @@ export default function Timesheets() {
         <CardContent>
           <Table
             columns={columns}
-            data={timesheets}
-            emptyMessage="No timesheet entries yet. Log your time to get started!"
+            data={filteredTimesheets}
+            emptyMessage="No time entries yet. Log your first hours to get started!"
           />
         </CardContent>
       </Card>

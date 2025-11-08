@@ -29,6 +29,14 @@ export default function ProjectList() {
     endDate: ''
   });
 
+  // Filter states
+  const [filters, setFilters] = useState({
+    status: 'ALL',
+    client: '',
+    startDate: '',
+    endDate: ''
+  });
+
   useEffect(() => {
     loadProjects();
   }, []);
@@ -102,6 +110,23 @@ export default function ProjectList() {
   }
 
   const canCreate = ['ADMIN', 'MANAGER'].includes(user?.role);
+
+  // Filter projects based on filter criteria
+  const filteredProjects = projects.filter(project => {
+    if (filters.status !== 'ALL' && project.status !== filters.status) return false;
+    if (filters.client && !project.client?.toLowerCase().includes(filters.client.toLowerCase())) return false;
+    if (filters.startDate && project.startDate) {
+      const projectStart = new Date(project.startDate);
+      const filterStart = new Date(filters.startDate);
+      if (projectStart < filterStart) return false;
+    }
+    if (filters.endDate && project.endDate) {
+      const projectEnd = new Date(project.endDate);
+      const filterEnd = new Date(filters.endDate);
+      if (projectEnd > filterEnd) return false;
+    }
+    return true;
+  });
 
   const columns = [
     {
@@ -210,7 +235,7 @@ export default function ProjectList() {
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED'].map((status) => {
-          const count = projects.filter(p => p.status === status).length;
+          const count = filteredProjects.filter(p => p.status === status).length;
           return (
             <Card key={status} padding={false} className="p-4">
               <div className="text-sm text-gray-600 dark:text-gray-400 mb-1">
@@ -224,6 +249,67 @@ export default function ProjectList() {
         })}
       </div>
 
+      {/* Filters */}
+      <Card>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Select
+              label="Status"
+              value={filters.status}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+            >
+              <option value="ALL">All Status</option>
+              <option value="PLANNING">Planning</option>
+              <option value="ACTIVE">Active</option>
+              <option value="ON_HOLD">On Hold</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+            </Select>
+
+            <Input
+              label="Client"
+              placeholder="Search by client name"
+              value={filters.client}
+              onChange={(e) => setFilters({ ...filters, client: e.target.value })}
+            />
+
+            <Input
+              label="Start Date From"
+              type="date"
+              value={filters.startDate}
+              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+            />
+
+            <Input
+              label="End Date Until"
+              type="date"
+              value={filters.endDate}
+              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+            />
+          </div>
+
+          {(filters.status !== 'ALL' || filters.client || filters.startDate || filters.endDate) && (
+            <div className="mt-4 flex items-center gap-2">
+              <span className="text-sm text-gray-600 dark:text-gray-400">
+                Showing {filteredProjects.length} of {projects.length} projects
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilters({
+                  status: 'ALL',
+                  client: '',
+                  startDate: '',
+                  endDate: ''
+                })}
+              >
+                Clear Filters
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Projects Table */}
       <Card>
         <CardHeader>
@@ -232,7 +318,7 @@ export default function ProjectList() {
         <CardContent>
           <Table
             columns={columns}
-            data={projects}
+            data={filteredProjects}
             emptyMessage="No projects yet. Create your first project to get started!"
           />
         </CardContent>

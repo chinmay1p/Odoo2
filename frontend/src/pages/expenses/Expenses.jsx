@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../components/Toast.jsx';
@@ -13,6 +14,7 @@ import LoadingSpinner from '../../components/LoadingSpinner.jsx';
 export default function Expenses() {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const navigate = useNavigate();
   const [expenses, setExpenses] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +25,16 @@ export default function Expenses() {
     amountCents: '',
     billable: false,
     receipt: null
+  });
+  const [receiptPreview, setReceiptPreview] = useState(null);
+
+  // Filter states
+  const [filters, setFilters] = useState({
+    status: 'ALL',
+    billable: 'ALL',
+    projectId: 'ALL',
+    startDate: '',
+    endDate: ''
   });
 
   useEffect(() => {
@@ -77,19 +89,66 @@ export default function Expenses() {
       billable: false,
       receipt: null
     });
+    setReceiptPreview(null);
+  }
+
+  function handleFileChange(e) {
+    const file = e.target.files[0];
+    if (file) {
+      setForm({ ...form, receipt: file });
+
+      // Create preview for images
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setReceiptPreview(reader.result);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        setReceiptPreview(null);
+      }
+    }
   }
 
   const canApprove = ['ADMIN', 'MANAGER'].includes(user?.role);
   const canMarkPaid = ['ADMIN', 'SALES'].includes(user?.role);
-  const canCreateExpense = ['MEMBER', 'ADMIN'].includes(user?.role); // Only employees and admins can create expenses
+  const canCreateExpense = ['MEMBER', 'MANAGER', 'ADMIN'].includes(user?.role); // Employees, managers, and admins can create expenses
+  const canGenerateInvoice = ['ADMIN', 'SALES', 'MANAGER'].includes(user?.role);
 
-  const totalAmount = expenses.reduce((sum, e) => sum + e.amountCents, 0);
-  const pendingAmount = expenses
+  // Filter expenses based on filter criteria
+  const filteredExpenses = expenses.filter(expense => {
+    if (filters.status !== 'ALL' && expense.status !== filters.status) return false;
+    if (filters.billable !== 'ALL') {
+      const isBillable = filters.billable === 'TRUE';
+      if (expense.billable !== isBillable) return false;
+    }
+    if (filters.projectId !== 'ALL' && expense.projectId !== filters.projectId) return false;
+    if (filters.startDate) {
+      const expenseDate = new Date(expense.createdAt);
+      const startDate = new Date(filters.startDate);
+      if (expenseDate < startDate) return false;
+    }
+    if (filters.endDate) {
+      const expenseDate = new Date(expense.createdAt);
+      const endDate = new Date(filters.endDate);
+      endDate.setHours(23, 59, 59);
+      if (expenseDate > endDate) return false;
+    }
+    return true;
+  });
+
+  const totalAmount = filteredExpenses.reduce((sum, e) => sum + e.amountCents, 0);
+  const pendingAmount = filteredExpenses
     .filter(e => e.status === 'SUBMITTED')
     .reduce((sum, e) => sum + e.amountCents, 0);
-  const approvedAmount = expenses
+  const approvedAmount = filteredExpenses
     .filter(e => e.status === 'APPROVED' || e.status === 'REIMBURSED')
     .reduce((sum, e) => sum + e.amountCents, 0);
+  const billableAmount = filteredExpenses
+    .filter(e => e.status === 'APPROVED' && e.billable)
+    .reduce((sum, e) => sum + e.amountCents, 0);
+  const billableCount = filteredExpenses
+    .filter(e => e.status === 'APPROVED' && e.billable).length;
 
   const columns = [
     {
@@ -100,6 +159,19 @@ export default function Expenses() {
         month: 'short',
         day: 'numeric'
       }),
+    },
+    {
+      header: 'Submitted By',
+      render: (row) => (
+        <div className="text-sm">
+          <div className="font-medium text-gray-900 dark:text-gray-100">
+            {row.user?.name || 'Unknown'}
+          </div>
+          <div className="text-gray-500 dark:text-gray-400">
+            {row.user?.email || ''}
+          </div>
+        </div>
+      ),
     },
     {
       header: 'Description',
@@ -143,16 +215,32 @@ export default function Expenses() {
       header: 'Receipt',
       render: (row) => (
         row.receiptPath ? (
-          <a
-            href={`${import.meta.env.VITE_API_URL || 'http://localhost:4000'}${row.receiptPath}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 dark:text-blue-400 hover:underline text-sm"
-          >
-            View
-          </a>
+          <div className="flex gap-2">
+            <a
+              href={`${import.meta.env.VITE_API_URL || 'http://localhost:4000'}${row.receiptPath}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline text-sm"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              View
+            </a>
+            <a
+              href={`${import.meta.env.VITE_API_URL || 'http://localhost:4000'}/api/expenses/${row.id}/receipt`}
+              download
+              className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 hover:underline text-sm"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download
+            </a>
+          </div>
         ) : (
-          <span className="text-gray-400">—</span>
+          <span className="text-gray-400 text-sm">No receipt</span>
         )
       ),
     },
@@ -177,15 +265,6 @@ export default function Expenses() {
                 Reject
               </Button>
             </>
-          )}
-          {row.status === 'DRAFT' && row.userId === user?.id && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleSubmitForApproval(row.id)}
-            >
-              Submit
-            </Button>
           )}
           {canMarkPaid && row.status === 'APPROVED' && (
             <Button
@@ -221,6 +300,10 @@ export default function Expenses() {
     }
   }
 
+  function handleGoToFinancials() {
+    navigate('/financials');
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -244,18 +327,28 @@ export default function Expenses() {
             }
           </p>
         </div>
-        {canCreateExpense && (
-          <Button onClick={() => setModalOpen(true)}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            New Expense
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {canGenerateInvoice && billableCount > 0 && (
+            <Button onClick={handleGoToFinancials} variant="outline">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Go to Financials
+            </Button>
+          )}
+          {canCreateExpense && (
+            <Button onClick={() => setModalOpen(true)}>
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              New Expense
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card padding={false} className="p-6">
           <div className="flex items-center justify-between">
             <div>
@@ -309,7 +402,106 @@ export default function Expenses() {
             </div>
           </div>
         </Card>
+
+        {canGenerateInvoice && (
+          <Card padding={false} className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-gray-600 dark:text-gray-400 mb-1">
+                  Billable Ready
+                </div>
+                <div className="text-3xl font-bold text-gray-900 dark:text-gray-100">
+                  ₹{(billableAmount / 100).toFixed(2)}
+                </div>
+                <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {billableCount} expense{billableCount !== 1 ? 's' : ''}
+                </div>
+              </div>
+              <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-lg flex items-center justify-center">
+                <svg className="w-6 h-6 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
+
+      {/* Filters */}
+      <Card>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <Select
+              label="Status"
+              value={filters.status}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+            >
+              <option value="ALL">All Status</option>
+              <option value="DRAFT">Draft</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="REIMBURSED">Reimbursed</option>
+            </Select>
+
+            <Select
+              label="Billable"
+              value={filters.billable}
+              onChange={(e) => setFilters({ ...filters, billable: e.target.value })}
+            >
+              <option value="ALL">All Types</option>
+              <option value="TRUE">Billable</option>
+              <option value="FALSE">Non-billable</option>
+            </Select>
+
+            <Select
+              label="Project"
+              value={filters.projectId}
+              onChange={(e) => setFilters({ ...filters, projectId: e.target.value })}
+            >
+              <option value="ALL">All Projects</option>
+              {projects.map(p => (
+                <option key={p.id} value={p.id}>{p.title}</option>
+              ))}
+            </Select>
+
+            <Input
+              label="Start Date"
+              type="date"
+              value={filters.startDate}
+              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+            />
+
+            <Input
+              label="End Date"
+              type="date"
+              value={filters.endDate}
+              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+            />
+          </div>
+
+          {(filters.status !== 'ALL' || filters.billable !== 'ALL' || filters.projectId !== 'ALL' || filters.startDate || filters.endDate) && (
+            <div className="mt-4 flex items-center gap-2">
+              <span className="text-sm text-gray-600 dark:text-gray-400">
+                Showing {filteredExpenses.length} of {expenses.length} expenses
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFilters({
+                  status: 'ALL',
+                  billable: 'ALL',
+                  projectId: 'ALL',
+                  startDate: '',
+                  endDate: ''
+                })}
+              >
+                Clear Filters
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Expenses Table */}
       <Card>
@@ -335,7 +527,7 @@ export default function Expenses() {
         <CardContent>
           <Table
             columns={columns}
-            data={expenses}
+            data={filteredExpenses}
             emptyMessage="No expenses yet. Submit your first expense claim to get started!"
           />
         </CardContent>
@@ -404,7 +596,7 @@ export default function Expenses() {
             <input
               type="file"
               accept="image/*,.pdf"
-              onChange={(e) => setForm({ ...form, receipt: e.target.files[0] })}
+              onChange={handleFileChange}
               className="block w-full text-sm text-gray-900 dark:text-gray-100
                 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-300 dark:border-gray-600
                 cursor-pointer focus:outline-none file:mr-4 file:py-2 file:px-4
@@ -415,6 +607,28 @@ export default function Expenses() {
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
               PNG, JPG, or PDF (MAX. 5MB)
             </p>
+
+            {/* Preview for image files */}
+            {receiptPreview && (
+              <div className="mt-3">
+                <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Preview:</p>
+                <img
+                  src={receiptPreview}
+                  alt="Receipt preview"
+                  className="max-w-full h-auto max-h-48 rounded-lg border border-gray-300 dark:border-gray-600"
+                />
+              </div>
+            )}
+
+            {/* Show filename for PDFs */}
+            {form.receipt && form.receipt.type === 'application/pdf' && (
+              <div className="mt-3 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                <svg className="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+                <span className="font-medium">{form.receipt.name}</span>
+              </div>
+            )}
           </div>
         </form>
       </Modal>

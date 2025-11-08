@@ -22,6 +22,12 @@ export default function Users() {
     role: 'MEMBER'
   });
 
+  // Filters
+  const [filters, setFilters] = useState({
+    role: 'ALL',
+    search: ''
+  });
+
   useEffect(() => {
     loadUsers();
   }, []);
@@ -75,6 +81,14 @@ export default function Users() {
     setForm({ name: '', email: '', password: '', role: 'MEMBER' });
     setShowModal(true);
   }
+
+  // Filter users
+  const filteredUsers = users.filter(user => {
+    if (filters.role !== 'ALL' && user.role !== filters.role) return false;
+    if (filters.search && !user.name.toLowerCase().includes(filters.search.toLowerCase()) &&
+        !user.email.toLowerCase().includes(filters.search.toLowerCase())) return false;
+    return true;
+  });
 
   const columns = [
     {
@@ -170,6 +184,57 @@ export default function Users() {
         })}
       </div>
 
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Filter Users</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Role
+              </label>
+              <select
+                value={filters.role}
+                onChange={(e) => setFilters({ ...filters, role: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              >
+                <option value="ALL">All Roles</option>
+                <option value="ADMIN">Admin</option>
+                <option value="MANAGER">Manager</option>
+                <option value="SALES">Sales</option>
+                <option value="MEMBER">Member</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Search
+              </label>
+              <input
+                type="text"
+                value={filters.search}
+                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                placeholder="Search by name or email..."
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                variant="outline"
+                onClick={() => setFilters({ role: 'ALL', search: '' })}
+                className="w-full"
+              >
+                Clear Filters
+              </Button>
+            </div>
+          </div>
+          <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            Showing {filteredUsers.length} of {users.length} users
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Users Table */}
       <Card>
         <CardHeader>
@@ -178,7 +243,7 @@ export default function Users() {
         <CardContent>
           <Table
             columns={columns}
-            data={users}
+            data={filteredUsers}
             emptyMessage="No users found"
           />
         </CardContent>

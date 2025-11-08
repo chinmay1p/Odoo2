@@ -23,6 +23,18 @@ export default function Financials() {
   const [invoiceForm, setInvoiceForm] = useState({ number: '', totalCents: '', projectId: '' });
   const [soForm, setSOForm] = useState({ number: '', totalCents: '', projectId: '' });
 
+  // Filter states
+  const [invoiceFilters, setInvoiceFilters] = useState({
+    status: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+  const [soFilters, setSOFilters] = useState({
+    status: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+
   useEffect(() => {
     loadData();
   }, []);
@@ -101,6 +113,44 @@ export default function Financials() {
     }
   }
 
+  async function handleDownloadPDF(id, invoiceNumber) {
+    try {
+      const response = await api.get(`/financials/invoices/${id}/pdf`, {
+        responseType: 'blob'
+      });
+
+      // Create blob link to download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `invoice-${invoiceNumber}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      addToast('Invoice PDF downloaded', 'success');
+    } catch (error) {
+      addToast('Failed to download PDF', 'error');
+    }
+  }
+
+  // Filter invoices
+  const filteredInvoices = invoices.filter(invoice => {
+    if (invoiceFilters.status !== 'ALL' && invoice.status !== invoiceFilters.status) return false;
+    if (invoiceFilters.startDate && new Date(invoice.createdAt) < new Date(invoiceFilters.startDate)) return false;
+    if (invoiceFilters.endDate && new Date(invoice.createdAt) > new Date(invoiceFilters.endDate)) return false;
+    return true;
+  });
+
+  // Filter sales orders
+  const filteredSalesOrders = salesOrders.filter(so => {
+    if (soFilters.status !== 'ALL' && so.status !== soFilters.status) return false;
+    if (soFilters.startDate && new Date(so.createdAt) < new Date(soFilters.startDate)) return false;
+    if (soFilters.endDate && new Date(so.createdAt) > new Date(soFilters.endDate)) return false;
+    return true;
+  });
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -151,6 +201,17 @@ export default function Financials() {
               Mark Paid
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => handleDownloadPDF(row.id, row.number)}
+            title="Download PDF"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            PDF
+          </Button>
         </div>
       ),
     },
@@ -310,6 +371,68 @@ export default function Financials() {
         </div>
       )}
 
+      {/* Invoice Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Filter Invoices</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Status
+              </label>
+              <select
+                value={invoiceFilters.status}
+                onChange={(e) => setInvoiceFilters({ ...invoiceFilters, status: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="DRAFT">Draft</option>
+                <option value="SENT">Sent</option>
+                <option value="PAID">Paid</option>
+                <option value="OVERDUE">Overdue</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Start Date
+              </label>
+              <input
+                type="date"
+                value={invoiceFilters.startDate}
+                onChange={(e) => setInvoiceFilters({ ...invoiceFilters, startDate: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                End Date
+              </label>
+              <input
+                type="date"
+                value={invoiceFilters.endDate}
+                onChange={(e) => setInvoiceFilters({ ...invoiceFilters, endDate: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                variant="outline"
+                onClick={() => setInvoiceFilters({ status: 'ALL', startDate: '', endDate: '' })}
+                className="w-full"
+              >
+                Clear Filters
+              </Button>
+            </div>
+          </div>
+          <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            Showing {filteredInvoices.length} of {invoices.length} invoices
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Invoices */}
       <Card>
         <CardHeader>
@@ -318,7 +441,7 @@ export default function Financials() {
         <CardContent>
           <Table
             columns={invoiceColumns}
-            data={invoices}
+            data={filteredInvoices}
             emptyMessage="No invoices yet"
           />
         </CardContent>
@@ -327,12 +450,73 @@ export default function Financials() {
       {/* Sales Orders */}
       <Card>
         <CardHeader>
+          <CardTitle>Filter Sales Orders</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Status
+              </label>
+              <select
+                value={soFilters.status}
+                onChange={(e) => setSOFilters({ ...soFilters, status: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="DRAFT">Draft</option>
+                <option value="CONFIRMED">Confirmed</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Start Date
+              </label>
+              <input
+                type="date"
+                value={soFilters.startDate}
+                onChange={(e) => setSOFilters({ ...soFilters, startDate: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                End Date
+              </label>
+              <input
+                type="date"
+                value={soFilters.endDate}
+                onChange={(e) => setSOFilters({ ...soFilters, endDate: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                variant="outline"
+                onClick={() => setSOFilters({ status: 'ALL', startDate: '', endDate: '' })}
+                className="w-full"
+              >
+                Clear Filters
+              </Button>
+            </div>
+          </div>
+          <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            Showing {filteredSalesOrders.length} of {salesOrders.length} sales orders
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Sales Orders</CardTitle>
         </CardHeader>
         <CardContent>
           <Table
             columns={soColumns}
-            data={salesOrders}
+            data={filteredSalesOrders}
             emptyMessage="No sales orders yet"
           />
         </CardContent>

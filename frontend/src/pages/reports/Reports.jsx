@@ -17,6 +17,27 @@ export default function Reports() {
   const [expenses, setExpenses] = useState([]);
   const [users, setUsers] = useState([]);
 
+  // Filters
+  const [projectFilters, setProjectFilters] = useState({
+    status: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+  const [timesheetFilters, setTimesheetFilters] = useState({
+    billable: 'ALL',
+    status: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+  const [expenseFilters, setExpenseFilters] = useState({
+    status: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+  const [userFilters, setUserFilters] = useState({
+    role: 'ALL'
+  });
+
   useEffect(() => {
     loadData();
   }, []);
@@ -48,6 +69,37 @@ export default function Reports() {
       </div>
     );
   }
+
+  // Filter projects
+  const filteredProjects = projects.filter(project => {
+    if (projectFilters.status !== 'ALL' && project.status !== projectFilters.status) return false;
+    if (projectFilters.startDate && new Date(project.createdAt) < new Date(projectFilters.startDate)) return false;
+    if (projectFilters.endDate && new Date(project.createdAt) > new Date(projectFilters.endDate)) return false;
+    return true;
+  });
+
+  // Filter timesheets
+  const filteredTimesheets = timesheets.filter(timesheet => {
+    if (timesheetFilters.billable !== 'ALL' && timesheet.billable !== (timesheetFilters.billable === 'true')) return false;
+    if (timesheetFilters.status !== 'ALL' && timesheet.status !== timesheetFilters.status) return false;
+    if (timesheetFilters.startDate && new Date(timesheet.date) < new Date(timesheetFilters.startDate)) return false;
+    if (timesheetFilters.endDate && new Date(timesheet.date) > new Date(timesheetFilters.endDate)) return false;
+    return true;
+  });
+
+  // Filter expenses
+  const filteredExpenses = expenses.filter(expense => {
+    if (expenseFilters.status !== 'ALL' && expense.status !== expenseFilters.status) return false;
+    if (expenseFilters.startDate && new Date(expense.createdAt) < new Date(expenseFilters.startDate)) return false;
+    if (expenseFilters.endDate && new Date(expense.createdAt) > new Date(expenseFilters.endDate)) return false;
+    return true;
+  });
+
+  // Filter users
+  const filteredUsers = users.filter(user => {
+    if (userFilters.role !== 'ALL' && user.role !== userFilters.role) return false;
+    return true;
+  });
 
   // Calculate statistics
   const totalHours = timesheets.reduce((sum, t) => sum + t.hours, 0);
@@ -275,33 +327,240 @@ export default function Reports() {
           </div>
         </CardHeader>
         <CardContent>
+          {/* Filters for Projects */}
           {reportType === 'projects' && (
-            <Table
-              columns={projectColumns}
-              data={projects}
-              emptyMessage="No projects found"
-            />
+            <>
+              <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Filter Projects</h3>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
+                    <select
+                      value={projectFilters.status}
+                      onChange={(e) => setProjectFilters({ ...projectFilters, status: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="PLANNING">Planning</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="ON_HOLD">On Hold</option>
+                      <option value="COMPLETED">Completed</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
+                    <input
+                      type="date"
+                      value={projectFilters.startDate}
+                      onChange={(e) => setProjectFilters({ ...projectFilters, startDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
+                    <input
+                      type="date"
+                      value={projectFilters.endDate}
+                      onChange={(e) => setProjectFilters({ ...projectFilters, endDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <Button
+                      variant="outline"
+                      onClick={() => setProjectFilters({ status: 'ALL', startDate: '', endDate: '' })}
+                      className="w-full"
+                    >
+                      Clear Filters
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                  Showing {filteredProjects.length} of {projects.length} projects
+                </div>
+              </div>
+              <Table
+                columns={projectColumns}
+                data={filteredProjects}
+                emptyMessage="No projects found"
+              />
+            </>
           )}
+
+          {/* Filters for Timesheets */}
           {reportType === 'timesheets' && (
-            <Table
-              columns={timesheetColumns}
-              data={timesheets}
-              emptyMessage="No timesheets found"
-            />
+            <>
+              <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Filter Timesheets</h3>
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Billable</label>
+                    <select
+                      value={timesheetFilters.billable}
+                      onChange={(e) => setTimesheetFilters({ ...timesheetFilters, billable: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    >
+                      <option value="ALL">All</option>
+                      <option value="true">Billable</option>
+                      <option value="false">Non-Billable</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
+                    <select
+                      value={timesheetFilters.status}
+                      onChange={(e) => setTimesheetFilters({ ...timesheetFilters, status: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="SUBMITTED">Submitted</option>
+                      <option value="APPROVED">Approved</option>
+                      <option value="REJECTED">Rejected</option>
+                      <option value="OVERRIDDEN">Overridden</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
+                    <input
+                      type="date"
+                      value={timesheetFilters.startDate}
+                      onChange={(e) => setTimesheetFilters({ ...timesheetFilters, startDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
+                    <input
+                      type="date"
+                      value={timesheetFilters.endDate}
+                      onChange={(e) => setTimesheetFilters({ ...timesheetFilters, endDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <Button
+                      variant="outline"
+                      onClick={() => setTimesheetFilters({ billable: 'ALL', status: 'ALL', startDate: '', endDate: '' })}
+                      className="w-full"
+                    >
+                      Clear Filters
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                  Showing {filteredTimesheets.length} of {timesheets.length} timesheets
+                </div>
+              </div>
+              <Table
+                columns={timesheetColumns}
+                data={filteredTimesheets}
+                emptyMessage="No timesheets found"
+              />
+            </>
           )}
+
+          {/* Filters for Expenses */}
           {reportType === 'expenses' && (
-            <Table
-              columns={expenseColumns}
-              data={expenses}
-              emptyMessage="No expenses found"
-            />
+            <>
+              <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Filter Expenses</h3>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
+                    <select
+                      value={expenseFilters.status}
+                      onChange={(e) => setExpenseFilters({ ...expenseFilters, status: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="DRAFT">Draft</option>
+                      <option value="SUBMITTED">Submitted</option>
+                      <option value="APPROVED">Approved</option>
+                      <option value="REIMBURSED">Reimbursed</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
+                    <input
+                      type="date"
+                      value={expenseFilters.startDate}
+                      onChange={(e) => setExpenseFilters({ ...expenseFilters, startDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
+                    <input
+                      type="date"
+                      value={expenseFilters.endDate}
+                      onChange={(e) => setExpenseFilters({ ...expenseFilters, endDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <Button
+                      variant="outline"
+                      onClick={() => setExpenseFilters({ status: 'ALL', startDate: '', endDate: '' })}
+                      className="w-full"
+                    >
+                      Clear Filters
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                  Showing {filteredExpenses.length} of {expenses.length} expenses
+                </div>
+              </div>
+              <Table
+                columns={expenseColumns}
+                data={filteredExpenses}
+                emptyMessage="No expenses found"
+              />
+            </>
           )}
+
+          {/* Filters for Users */}
           {reportType === 'users' && (
-            <Table
-              columns={userColumns}
-              data={users}
-              emptyMessage="No users found"
-            />
+            <>
+              <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Filter Users</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role</label>
+                    <select
+                      value={userFilters.role}
+                      onChange={(e) => setUserFilters({ ...userFilters, role: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                    >
+                      <option value="ALL">All Roles</option>
+                      <option value="ADMIN">Admin</option>
+                      <option value="MANAGER">Manager</option>
+                      <option value="SALES">Sales</option>
+                      <option value="MEMBER">Member</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <Button
+                      variant="outline"
+                      onClick={() => setUserFilters({ role: 'ALL' })}
+                      className="w-full"
+                    >
+                      Clear Filters
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                  Showing {filteredUsers.length} of {users.length} users
+                </div>
+              </div>
+              <Table
+                columns={userColumns}
+                data={filteredUsers}
+                emptyMessage="No users found"
+              />
+            </>
           )}
         </CardContent>
       </Card>

@@ -43,8 +43,10 @@ app.use(
   })
 );
 
-// Static uploads
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Static uploads - serve files from backend/uploads
+const uploadsPath = path.join(__dirname, 'backend', 'uploads');
+app.use('/uploads', express.static(uploadsPath));
+console.log('Serving uploads from:', uploadsPath);
 
 // Rate limiters - increased limit for development
 const authLimiter = rateLimit({

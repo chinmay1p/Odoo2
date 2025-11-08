@@ -1,4 +1,5 @@
 import express from 'express';
+import PDFDocument from 'pdfkit';
 import { getPrisma } from '../utils/db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { publishEvent } from '../websocket/index.js';
@@ -22,14 +23,14 @@ router.get('/sales-orders', async (req, res) => {
   res.json({ salesOrders: items });
 });
 
-router.post('/sales-orders/:id/post', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+router.post('/sales-orders/:id/post', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
   const so = await prisma.salesOrder.update({ where: { id: req.params.id }, data: { status: 'POSTED', postedAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: so.projectId, payload: { doc: 'SO', id: so.id, status: so.status } });
   res.json({ salesOrder: so });
 });
 
-router.post('/sales-orders/:id/pay', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+router.post('/sales-orders/:id/pay', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
   const so = await prisma.salesOrder.update({ where: { id: req.params.id }, data: { status: 'PAID', paidAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: so.projectId, payload: { doc: 'SO', id: so.id, status: so.status } });
@@ -50,18 +51,207 @@ router.get('/invoices', async (req, res) => {
   res.json({ invoices: items });
 });
 
-router.post('/invoices/:id/post', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+router.post('/invoices/:id/post', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
   const inv = await prisma.invoice.update({ where: { id: req.params.id }, data: { status: 'POSTED', postedAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: inv.projectId, payload: { doc: 'INV', id: inv.id, status: inv.status } });
   res.json({ invoice: inv });
 });
 
-router.post('/invoices/:id/pay', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+router.post('/invoices/:id/pay', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
   const inv = await prisma.invoice.update({ where: { id: req.params.id }, data: { status: 'PAID', paidAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: inv.projectId, payload: { doc: 'INV', id: inv.id, status: inv.status } });
   res.json({ invoice: inv });
+});
+
+// Generate invoice from expenses
+router.post('/invoices/generate-from-expenses', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const { expenseIds, projectId } = req.body;
+
+    if (!expenseIds || !Array.isArray(expenseIds) || expenseIds.length === 0) {
+      return res.status(400).json({ error: 'expenseIds array is required' });
+    }
+
+    // Fetch the expenses to validate and calculate total
+    const expenses = await prisma.expense.findMany({
+      where: {
+        id: { in: expenseIds },
+        status: 'APPROVED',
+        billable: true
+      },
+      include: { user: true, project: true }
+    });
+
+    if (expenses.length === 0) {
+      return res.status(400).json({ error: 'No valid billable expenses found' });
+    }
+
+    // Calculate total from expenses
+    const totalCents = expenses.reduce((sum, exp) => sum + exp.amountCents, 0);
+
+    // Use the first expense's project or the provided projectId
+    const invoiceProjectId = projectId || expenses[0].projectId;
+
+    // Generate invoice number
+    const invoiceCount = await prisma.invoice.count();
+    const invoiceNumber = `INV-${String(invoiceCount + 1).padStart(5, '0')}`;
+
+    // Create the invoice
+    const invoice = await prisma.invoice.create({
+      data: {
+        number: invoiceNumber,
+        projectId: invoiceProjectId,
+        totalCents: totalCents,
+        status: 'DRAFT'
+      }
+    });
+
+    publishEvent({
+      type: 'invoice_created',
+      projectId: invoiceProjectId,
+      payload: { invoiceId: invoice.id, expenseCount: expenses.length }
+    });
+
+    res.status(201).json({
+      invoice,
+      expenseCount: expenses.length,
+      message: `Invoice created from ${expenses.length} expense(s)`
+    });
+  } catch (error) {
+    console.error('Error generating invoice from expenses:', error);
+    res.status(500).json({ error: 'Failed to generate invoice' });
+  }
+});
+
+// Download invoice as PDF
+router.get('/invoices/:id/pdf', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const invoice = await prisma.invoice.findUnique({
+      where: { id: req.params.id },
+      include: { project: true }
+    });
+
+    if (!invoice) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+
+    // Get related expenses if generated from expenses
+    const expenses = await prisma.expense.findMany({
+      where: {
+        projectId: invoice.projectId,
+        billable: true,
+        status: 'APPROVED'
+      },
+      include: { user: true }
+    });
+
+    // Create PDF document
+    const doc = new PDFDocument({ margin: 50 });
+
+    // Set response headers
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="invoice-${invoice.number}.pdf"`);
+
+    // Pipe PDF to response
+    doc.pipe(res);
+
+    // Company Header
+    doc.fontSize(20).text('OneFlow', { align: 'left' });
+    doc.fontSize(10).text('Project Management System', { align: 'left' });
+    doc.moveDown();
+
+    // Invoice Title
+    doc.fontSize(24).text('INVOICE', { align: 'center' });
+    doc.moveDown();
+
+    // Invoice Details
+    doc.fontSize(12).text(`Invoice Number: ${invoice.number}`, { align: 'left' });
+    doc.text(`Invoice Date: ${new Date(invoice.createdAt).toLocaleDateString()}`);
+    doc.text(`Status: ${invoice.status}`);
+
+    if (invoice.project) {
+      doc.text(`Project: ${invoice.project.title}`);
+      if (invoice.project.client) {
+        doc.text(`Client: ${invoice.project.client}`);
+      }
+    }
+
+    if (invoice.postedAt) {
+      doc.text(`Posted Date: ${new Date(invoice.postedAt).toLocaleDateString()}`);
+    }
+
+    if (invoice.paidAt) {
+      doc.text(`Paid Date: ${new Date(invoice.paidAt).toLocaleDateString()}`);
+    }
+
+    doc.moveDown(2);
+
+    // Line items section
+    if (expenses.length > 0) {
+      doc.fontSize(14).text('Line Items:', { underline: true });
+      doc.moveDown(0.5);
+
+      // Table header
+      const tableTop = doc.y;
+      doc.fontSize(10)
+        .text('Date', 50, tableTop, { width: 80 })
+        .text('Description', 140, tableTop, { width: 200 })
+        .text('Employee', 350, tableTop, { width: 100 })
+        .text('Amount', 460, tableTop, { width: 90, align: 'right' });
+
+      doc.moveDown();
+
+      // Draw line
+      doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+      doc.moveDown(0.5);
+
+      // Line items
+      let yPosition = doc.y;
+      expenses.forEach((expense) => {
+        if (yPosition > 700) {
+          doc.addPage();
+          yPosition = 50;
+        }
+
+        doc.fontSize(9)
+          .text(new Date(expense.createdAt).toLocaleDateString(), 50, yPosition, { width: 80 })
+          .text(expense.description || 'N/A', 140, yPosition, { width: 200 })
+          .text(expense.user?.name || 'N/A', 350, yPosition, { width: 100 })
+          .text(`₹${(expense.amountCents / 100).toFixed(2)}`, 460, yPosition, { width: 90, align: 'right' });
+
+        yPosition += 25;
+        doc.y = yPosition;
+      });
+
+      doc.moveDown();
+      doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+      doc.moveDown(0.5);
+    }
+
+    // Total section
+    doc.fontSize(14)
+      .text('Total Amount:', 350, doc.y, { width: 100 })
+      .text(`₹${(invoice.totalCents / 100).toFixed(2)}`, 460, doc.y, { width: 90, align: 'right' });
+
+    doc.moveDown(3);
+
+    // Footer
+    doc.fontSize(10)
+      .text('Thank you for your business!', { align: 'center' });
+
+    doc.fontSize(8)
+      .text('This is a computer-generated invoice', { align: 'center', color: 'gray' });
+
+    // Finalize PDF
+    doc.end();
+  } catch (error) {
+    console.error('Error generating PDF:', error);
+    res.status(500).json({ error: 'Failed to generate PDF' });
+  }
 });
 
 // --- Purchase Orders ---
