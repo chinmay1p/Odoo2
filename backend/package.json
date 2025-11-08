@@ -10,7 +10,10 @@
 		"format": "prettier --write .",
 		"prisma:generate": "prisma generate",
 		"prisma:migrate": "prisma migrate dev",
-		"test": "node --test tests/*.spec.js"
+		"test": "node --test tests/*.spec.js",
+		"seed:sales": "node scripts/seed-sales-data.js",
+		"seed:manager": "node scripts/seed-manager-data.js",
+		"seed:all": "node scripts/seed-sales-data.js && node scripts/seed-manager-data.js"
 	},
 	"dependencies": {
 		"@octokit/rest": "^20.1.2",

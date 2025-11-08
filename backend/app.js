@@ -22,6 +22,8 @@ import notificationRoutes from './routes/notifications.js';
 import webhookRoutes from './routes/webhook.js';
 import commandRoutes from './routes/command.js';
 import githubRoutes from './routes/github.js';
+import managerRoutes from './routes/manager.js';
+import adminRoutes from './routes/admin.js';
 dotenv.config();
 const app = express();
 
@@ -72,6 +74,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/webhook', webhookRoutes);
 app.use('/api/webhook', commandRoutes);
 app.use('/api/github', githubRoutes);
+app.use('/api/manager', managerRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 

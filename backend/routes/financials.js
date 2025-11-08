@@ -288,7 +288,7 @@ router.get('/dashboard/kpis', requireRole('ADMIN', 'SALES', 'MANAGER'), async (r
   const [revMonth, receivables, overdue, vendorBills, invoices] = await Promise.all([
     prisma.invoice.aggregate({ _sum: { totalCents: true }, where: { status: { in: ['POSTED', 'PAID'] }, postedAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) } } }),
     prisma.invoice.aggregate({ _sum: { totalCents: true }, where: { status: 'POSTED' } }),
-    prisma.invoice.aggregate({ _count: true, where: { status: 'POSTED', postedAt: { lt: new Date(Date.now() - 30 * 86400000) } } }),
+    prisma.invoice.aggregate({ _count: true, where: { status: 'POSTED', postedAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } }),
     prisma.vendorBill.aggregate({ _sum: { totalCents: true }, where: { status: { in: ['POSTED'] } } }),
     prisma.invoice.findMany({ take: 10, orderBy: { createdAt: 'desc' } }),
   ]);
@@ -299,6 +299,164 @@ router.get('/dashboard/kpis', requireRole('ADMIN', 'SALES', 'MANAGER'), async (r
     pendingVendorBillsCents: vendorBills._sum.totalCents || 0,
     recentInvoices: invoices,
   });
+});
+
+// Sales Analytics - Monthly Revenue
+router.get('/analytics/monthly-revenue', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const months = [];
+    const now = new Date();
+    
+    // Get last 12 months
+    for (let i = 11; i >= 0; i--) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+      
+      const revenue = await prisma.invoice.aggregate({
+        _sum: { totalCents: true },
+        where: {
+          status: { in: ['POSTED', 'PAID'] },
+          postedAt: {
+            gte: date,
+            lt: nextMonth,
+          },
+        },
+      });
+      
+      months.push({
+        month: date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+        revenue: revenue._sum.totalCents || 0,
+      });
+    }
+    
+    res.json({ data: months });
+  } catch (error) {
+    console.error('Error fetching monthly revenue:', error);
+    res.status(500).json({ error: 'Failed to fetch monthly revenue data' });
+  }
+});
+
+// Sales Analytics - Revenue by Client
+router.get('/analytics/revenue-by-client', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const invoices = await prisma.invoice.findMany({
+      where: {
+        status: { in: ['POSTED', 'PAID'] },
+        postedAt: { gte: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) }, // Last year
+      },
+      include: {
+        project: {
+          select: { client: true },
+        },
+      },
+    });
+    
+    const clientRevenue = {};
+    invoices.forEach((inv) => {
+      const client = inv.project?.client || 'No Client';
+      clientRevenue[client] = (clientRevenue[client] || 0) + inv.totalCents;
+    });
+    
+    const data = Object.entries(clientRevenue)
+      .map(([client, revenue]) => ({ client, revenue }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 10); // Top 10 clients
+    
+    res.json({ data });
+  } catch (error) {
+    console.error('Error fetching revenue by client:', error);
+    res.status(500).json({ error: 'Failed to fetch revenue by client data' });
+  }
+});
+
+// Sales Analytics - Invoice Status Breakdown
+router.get('/analytics/invoice-status', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const statusCounts = await prisma.invoice.groupBy({
+      by: ['status'],
+      _count: { id: true },
+      _sum: { totalCents: true },
+    });
+    
+    const data = statusCounts.map((item) => ({
+      status: item.status,
+      count: item._count.id,
+      amount: item._sum.totalCents || 0,
+    }));
+    
+    res.json({ data });
+  } catch (error) {
+    console.error('Error fetching invoice status:', error);
+    res.status(500).json({ error: 'Failed to fetch invoice status data' });
+  }
+});
+
+// Sales Analytics - Sales Pipeline (Sales Orders by Status)
+router.get('/analytics/sales-pipeline', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const pipeline = await prisma.salesOrder.groupBy({
+      by: ['status'],
+      _count: { id: true },
+      _sum: { totalCents: true },
+    });
+    
+    const data = pipeline.map((item) => ({
+      status: item.status,
+      count: item._count.id,
+      amount: item._sum.totalCents || 0,
+    }));
+    
+    res.json({ data });
+  } catch (error) {
+    console.error('Error fetching sales pipeline:', error);
+    res.status(500).json({ error: 'Failed to fetch sales pipeline data' });
+  }
+});
+
+// Sales Analytics - Revenue vs Expenses (Last 6 months)
+router.get('/analytics/revenue-vs-expenses', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const months = [];
+    const now = new Date();
+    
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+      
+      const [revenue, expenses] = await Promise.all([
+        prisma.invoice.aggregate({
+          _sum: { totalCents: true },
+          where: {
+            status: { in: ['POSTED', 'PAID'] },
+            postedAt: { gte: date, lt: nextMonth },
+          },
+        }),
+        prisma.vendorBill.aggregate({
+          _sum: { totalCents: true },
+          where: {
+            status: { in: ['POSTED', 'PAID'] },
+            postedAt: { gte: date, lt: nextMonth },
+          },
+        }),
+      ]);
+      
+      months.push({
+        month: date.toLocaleDateString('en-US', { month: 'short' }),
+        revenue: revenue._sum.totalCents || 0,
+        expenses: expenses._sum.totalCents || 0,
+      });
+    }
+    
+    res.json({ data: months });
+  } catch (error) {
+    console.error('Error fetching revenue vs expenses:', error);
+    res.status(500).json({ error: 'Failed to fetch revenue vs expenses data' });
+  }
 });
 
 export default router;
