@@ -25,9 +25,34 @@ router.post('/', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
 router.get('/', async (req, res) => {
   const prisma = await getPrisma();
   let where = {};
-  if (req.user.role === 'MANAGER') where = { managerId: req.user.id };
-  if (req.user.role === 'MEMBER') where = { members: { some: { userId: req.user.id } } };
-  const projects = await prisma.project.findMany({ where, orderBy: { createdAt: 'desc' }, include: { manager: { select: { id: true, name: true } }, _count: { select: { tasks: true, timesheets: true } } } });
+
+  // ADMIN and SALES see all projects
+  if (req.user.role === 'ADMIN' || req.user.role === 'SALES') {
+    where = {};
+  }
+  // MANAGER sees projects they manage OR are members of
+  else if (req.user.role === 'MANAGER') {
+    where = {
+      OR: [
+        { managerId: req.user.id },
+        { members: { some: { userId: req.user.id } } }
+      ]
+    };
+  }
+  // MEMBER sees only projects they are assigned to
+  else if (req.user.role === 'MEMBER') {
+    where = { members: { some: { userId: req.user.id } } };
+  }
+
+  const projects = await prisma.project.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: {
+      manager: { select: { id: true, name: true } },
+      _count: { select: { tasks: true, timesheets: true, members: true } }
+    }
+  });
+
   res.json({ projects });
 });
 
@@ -57,10 +82,55 @@ router.patch('/:id', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
 
 // Add member
 router.post('/:id/members', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
-  const prisma = await getPrisma();
-  const { userId, teamHead } = req.body;
-  const member = await prisma.projectMember.create({ data: { projectId: req.params.id, userId, teamHead: !!teamHead } });
-  res.status(201).json({ member });
+  try {
+    const prisma = await getPrisma();
+    const { userId, teamHead } = req.body;
+
+    // Check if user exists
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Check if project exists
+    const project = await prisma.project.findUnique({ where: { id: req.params.id } });
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    // Check if member already exists
+    const existing = await prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: req.params.id,
+          userId: userId
+        }
+      }
+    });
+
+    if (existing) {
+      return res.status(400).json({ error: 'User is already a member of this project' });
+    }
+
+    // Create member
+    const member = await prisma.projectMember.create({
+      data: {
+        projectId: req.params.id,
+        userId,
+        teamHead: !!teamHead
+      },
+      include: {
+        user: {
+          select: { id: true, name: true, email: true, role: true }
+        }
+      }
+    });
+
+    res.status(201).json({ member });
+  } catch (error) {
+    console.error('Failed to add member:', error);
+    res.status(500).json({ error: 'Failed to add member to project' });
+  }
 });
 
 // Remove member

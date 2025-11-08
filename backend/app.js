@@ -17,6 +17,7 @@ import timesheetRoutes from './routes/timesheets.js';
 import expenseRoutes from './routes/expenses.js';
 import financeRoutes from './routes/financials.js';
 import userRoutes from './routes/users.js';
+import notificationRoutes from './routes/notifications.js';
 
 const app = express();
 
@@ -43,8 +44,14 @@ app.use(
 // Static uploads
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Rate limiters
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false });
+// Rate limiters - increased limit for development
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 500, // Increased from 100 to 500
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests from this IP, please try again later.' }
+});
 app.use('/api/auth', authLimiter);
 
 // Routes
@@ -55,6 +62,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/timesheets', timesheetRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/financials', financeRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 

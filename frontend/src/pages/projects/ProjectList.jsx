@@ -17,6 +17,8 @@ export default function ProjectList() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -65,6 +67,37 @@ export default function ProjectList() {
       loadProjects();
     } catch (error) {
       addToast(error.response?.data?.error || 'Failed to create project', 'error');
+    }
+  }
+
+  function openEditModal(project) {
+    setEditingProject(project);
+    setForm({
+      title: project.title,
+      description: project.description || '',
+      client: project.client || '',
+      budgetCents: project.budgetCents / 100,
+      status: project.status,
+      startDate: project.startDate ? new Date(project.startDate).toISOString().split('T')[0] : '',
+      endDate: project.endDate ? new Date(project.endDate).toISOString().split('T')[0] : ''
+    });
+    setEditModalOpen(true);
+  }
+
+  async function handleUpdateProject(e) {
+    e.preventDefault();
+    try {
+      const data = {
+        ...form,
+        budgetCents: parseInt(form.budgetCents) * 100
+      };
+      await api.patch(`/projects/${editingProject.id}`, data);
+      addToast('Project updated successfully!', 'success');
+      setEditModalOpen(false);
+      setEditingProject(null);
+      loadProjects();
+    } catch (error) {
+      addToast(error.response?.data?.error || 'Failed to update project', 'error');
     }
   }
 
@@ -132,12 +165,13 @@ export default function ProjectList() {
               Tasks
             </Button>
           </Link>
-          <Button size="sm" variant="ghost">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-            </svg>
-          </Button>
+          {canCreate && (
+            <Button size="sm" variant="ghost" onClick={() => openEditModal(row)}>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+            </Button>
+          )}
         </div>
       ),
     },
@@ -220,6 +254,91 @@ export default function ProjectList() {
         }
       >
         <form onSubmit={handleSubmit} className="space-y-4">
+          <Input
+            label="Project Title"
+            placeholder="Enter project name"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            required
+          />
+
+          <Textarea
+            label="Description"
+            placeholder="Enter project description"
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            rows={3}
+          />
+
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label="Client"
+              placeholder="Client name"
+              value={form.client}
+              onChange={(e) => setForm({ ...form, client: e.target.value })}
+            />
+
+            <Input
+              label="Budget ($)"
+              type="number"
+              placeholder="0.00"
+              value={form.budgetCents}
+              onChange={(e) => setForm({ ...form, budgetCents: e.target.value })}
+            />
+          </div>
+
+          <Select
+            label="Status"
+            value={form.status}
+            onChange={(e) => setForm({ ...form, status: e.target.value })}
+          >
+            <option value="PLANNING">Planning</option>
+            <option value="ACTIVE">Active</option>
+            <option value="ON_HOLD">On Hold</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </Select>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label="Start Date"
+              type="date"
+              value={form.startDate}
+              onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+            />
+
+            <Input
+              label="End Date"
+              type="date"
+              value={form.endDate}
+              onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Project Modal */}
+      <Modal
+        isOpen={editModalOpen}
+        onClose={() => {
+          setEditModalOpen(false);
+          setEditingProject(null);
+        }}
+        title="Edit Project"
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => {
+              setEditModalOpen(false);
+              setEditingProject(null);
+            }}>
+              Cancel
+            </Button>
+            <Button onClick={handleUpdateProject}>Update Project</Button>
+          </>
+        }
+      >
+        <form onSubmit={handleUpdateProject} className="space-y-4">
           <Input
             label="Project Title"
             placeholder="Enter project name"

@@ -33,6 +33,8 @@ export default function TaskBoard() {
     dueDate: ''
   });
   const [users, setUsers] = useState([]);
+  const [showMembersModal, setShowMembersModal] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState('');
 
   useEffect(() => {
     loadData();
@@ -106,6 +108,30 @@ export default function TaskBoard() {
     });
   }
 
+  async function handleAddMember(e) {
+    e.preventDefault();
+    try {
+      await api.post(`/projects/${projectId}/members`, { userId: selectedUserId });
+      addToast('Member added successfully!', 'success');
+      setShowMembersModal(false);
+      setSelectedUserId('');
+      loadData(); // Reload to get updated members
+    } catch (error) {
+      addToast(error.response?.data?.error || 'Failed to add member', 'error');
+    }
+  }
+
+  async function handleRemoveMember(userId) {
+    if (!confirm('Are you sure you want to remove this member?')) return;
+    try {
+      await api.delete(`/projects/${projectId}/members/${userId}`);
+      addToast('Member removed', 'success');
+      loadData();
+    } catch (error) {
+      addToast('Failed to remove member', 'error');
+    }
+  }
+
   function openTaskDetail(task) {
     setSelectedTask(task);
   }
@@ -168,6 +194,60 @@ export default function TaskBoard() {
           );
         })}
       </div>
+
+      {/* Project Members */}
+      {canManage && project && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Project Members</CardTitle>
+              <Button size="sm" onClick={() => setShowMembersModal(true)}>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+                Add Member
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {project.members && project.members.length > 0 ? (
+                project.members.map((member) => (
+                  <div key={member.userId} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-medium">
+                        {member.user.name[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="font-medium text-gray-900 dark:text-gray-100">
+                          {member.user.name}
+                        </div>
+                        <div className="text-sm text-gray-500 dark:text-gray-400">
+                          {member.user.role}
+                          {member.teamHead && <Badge className="ml-2">Team Head</Badge>}
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => handleRemoveMember(member.userId)}
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </Button>
+                  </div>
+                ))
+              ) : (
+                <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                  No members assigned yet. Add members to get started!
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Kanban Board */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -292,11 +372,54 @@ export default function TaskBoard() {
           canManage={canManage}
         />
       )}
+
+      {/* Add Member Modal */}
+      <Modal
+        isOpen={showMembersModal}
+        onClose={() => {
+          setShowMembersModal(false);
+          setSelectedUserId('');
+        }}
+        title="Add Project Member"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setShowMembersModal(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleAddMember} disabled={!selectedUserId}>
+              Add Member
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleAddMember} className="space-y-4">
+          <Select
+            label="Select User"
+            value={selectedUserId}
+            onChange={(e) => setSelectedUserId(e.target.value)}
+            required
+          >
+            <option value="">Choose a user...</option>
+            {users
+              .filter(u => !project?.members?.some(m => m.userId === u.id))
+              .map(u => (
+                <option key={u.id} value={u.id}>
+                  {u.name} ({u.email}) - {u.role}
+                </option>
+              ))}
+          </Select>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Select a user to add as a member of this project. Members will be able to view and work on project tasks.
+          </p>
+        </form>
+      </Modal>
     </div>
   );
 }
 
 function TaskCard({ task, onUpdate, onClick, canManage }) {
+  const [showStateMenu, setShowStateMenu] = useState(false);
+
   return (
     <Card
       padding={false}
@@ -331,29 +454,53 @@ function TaskCard({ task, onUpdate, onClick, canManage }) {
           </div>
         )}
 
-        {/* Quick Actions */}
-        {canManage && (
-          <div className="flex gap-1 pt-2 border-t border-gray-200 dark:border-gray-700" onClick={(e) => e.stopPropagation()}>
-            {TASK_STATES.filter(s => s !== task.state).slice(0, 2).map(state => (
-              <button
-                key={state}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onUpdate(task.id, { state });
-                }}
-                className="text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-              >
-                Move to {state.replace('_', ' ')}
-              </button>
-            ))}
+        {/* Move Task Button - Available for all users */}
+        <div className="pt-2 border-t border-gray-200 dark:border-gray-700" onClick={(e) => e.stopPropagation()}>
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowStateMenu(!showStateMenu);
+              }}
+              className="w-full text-xs px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors font-medium text-gray-700 dark:text-gray-300 flex items-center justify-between"
+            >
+              <span>Move Task</span>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            {showStateMenu && (
+              <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg overflow-hidden">
+                {TASK_STATES.filter(s => s !== task.state).map(state => (
+                  <button
+                    key={state}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdate(task.id, { state });
+                      setShowStateMenu(false);
+                    }}
+                    className="w-full text-left text-xs px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-300"
+                  >
+                    <div className="flex items-center gap-2">
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                      </svg>
+                      {state.replace('_', ' ')}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </Card>
   );
 }
 
 function TaskDetailModal({ task, onClose, onUpdate, users, canManage }) {
+  const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
     title: task.title,
@@ -367,6 +514,12 @@ function TaskDetailModal({ task, onClose, onUpdate, users, canManage }) {
   async function handleSave() {
     await onUpdate(task.id, form);
     setEditing(false);
+    onClose();
+  }
+
+  // Allow members to update state even in view mode
+  async function handleQuickStateChange(newState) {
+    await onUpdate(task.id, { state: newState });
     onClose();
   }
 
@@ -474,6 +627,27 @@ function TaskDetailModal({ task, onClose, onUpdate, users, canManage }) {
               </div>
             </div>
           </div>
+
+          {/* Quick State Change for all users */}
+          {!canManage && (
+            <div>
+              <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Move Task To:
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {TASK_STATES.filter(s => s !== task.state).map(state => (
+                  <Button
+                    key={state}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleQuickStateChange(state)}
+                  >
+                    {state.replace('_', ' ')}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <div className="text-sm text-gray-500 dark:text-gray-400 mb-1">Created</div>

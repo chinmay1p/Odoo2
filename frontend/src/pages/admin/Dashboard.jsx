@@ -44,6 +44,17 @@ export default function AdminDashboard() {
     }
   }
 
+  async function handleUpdateProjectStatus(projectId, newStatus) {
+    try {
+      await api.patch(`/projects/${projectId}`, { status: newStatus });
+      addToast('Project status updated', 'success');
+      loadData(); // Refresh data to update the dashboard
+    } catch (error) {
+      console.error('Failed to update project status:', error);
+      addToast('Failed to update project status', 'error');
+    }
+  }
+
   async function handleCreateUser(e) {
     e.preventDefault();
     try {
@@ -69,7 +80,7 @@ export default function AdminDashboard() {
   const stats = {
     totalUsers: users.length,
     totalProjects: projects.length,
-    activeProjects: projects.filter(p => p.status === 'ACTIVE').length,
+    activeProjects: projects.filter(p => p.status === 'ACTIVE' || p.status === 'PLANNING').length,
     completedProjects: projects.filter(p => p.status === 'COMPLETED').length,
   };
 
@@ -134,7 +145,19 @@ export default function AdminDashboard() {
     {
       header: 'Status',
       accessor: 'status',
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => (
+        <select
+          value={row.status}
+          onChange={(e) => handleUpdateProjectStatus(row.id, e.target.value)}
+          className="px-2 py-1 text-sm rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="PLANNING">Planning</option>
+          <option value="ACTIVE">Active</option>
+          <option value="ON_HOLD">On Hold</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      ),
     },
     {
       header: 'Budget',

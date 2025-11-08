@@ -13,8 +13,8 @@ router.get('/me', async (req, res) => {
   res.json({ user });
 });
 
-// Admin list users
-router.get('/', requireRole('ADMIN'), async (req, res) => {
+// List users (accessible by ADMIN, MANAGER, and SALES for project/task assignment)
+router.get('/', requireRole('ADMIN', 'MANAGER', 'SALES'), async (req, res) => {
   const prisma = await getPrisma();
   const users = await prisma.user.findMany({ select: { id: true, email: true, name: true, role: true, createdAt: true } });
   res.json({ users });

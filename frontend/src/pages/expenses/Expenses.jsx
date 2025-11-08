@@ -80,6 +80,8 @@ export default function Expenses() {
   }
 
   const canApprove = ['ADMIN', 'MANAGER'].includes(user?.role);
+  const canMarkPaid = ['ADMIN', 'SALES'].includes(user?.role);
+  const canCreateExpense = ['MEMBER', 'ADMIN'].includes(user?.role); // Only employees and admins can create expenses
 
   const totalAmount = expenses.reduce((sum, e) => sum + e.amountCents, 0);
   const pendingAmount = expenses
@@ -185,7 +187,7 @@ export default function Expenses() {
               Submit
             </Button>
           )}
-          {canApprove && row.status === 'APPROVED' && (
+          {canMarkPaid && row.status === 'APPROVED' && (
             <Button
               size="sm"
               variant="primary"
@@ -236,15 +238,20 @@ export default function Expenses() {
             Expenses
           </h1>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Track and manage expense claims and reimbursements
+            {canCreateExpense
+              ? 'Submit expenses for approval and reimbursement'
+              : 'Review and approve expense claims from team members'
+            }
           </p>
         </div>
-        <Button onClick={() => setModalOpen(true)}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-          </svg>
-          New Expense
-        </Button>
+        {canCreateExpense && (
+          <Button onClick={() => setModalOpen(true)}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+            </svg>
+            New Expense
+          </Button>
+        )}
       </div>
 
       {/* Stats */}
