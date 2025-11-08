@@ -110,18 +110,38 @@ router.post('/', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   }
 });
 
-// List projects (role filters)
+// List projects (role filters + advanced filtering)
 router.get('/', async (req, res) => {
   const prisma = await getPrisma();
-  let where = {};
+  
+  // Extract query parameters for filtering
+  const { 
+    search, 
+    status, 
+    client, 
+    managerId,
+    startDateFrom, 
+    startDateTo, 
+    endDateFrom, 
+    endDateTo,
+    budgetMin,
+    budgetMax,
+    sortBy = 'createdAt',
+    sortOrder = 'desc',
+    page = '1',
+    pageSize = '50'
+  } = req.query;
+
+  // Base WHERE clause for role-based access
+  let baseWhere = {};
 
   // ADMIN and SALES see all projects
   if (req.user.role === 'ADMIN' || req.user.role === 'SALES') {
-    where = {};
+    baseWhere = {};
   }
   // MANAGER sees projects they manage OR are members of
   else if (req.user.role === 'MANAGER') {
-    where = {
+    baseWhere = {
       OR: [
         { managerId: req.user.id },
         { members: { some: { userId: req.user.id } } }
@@ -130,18 +150,92 @@ router.get('/', async (req, res) => {
   }
   // MEMBER sees only projects they are assigned to
   else if (req.user.role === 'MEMBER') {
-    where = { members: { some: { userId: req.user.id } } };
+    baseWhere = { members: { some: { userId: req.user.id } } };
   }
 
-  const projects = await prisma.project.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    include: {
-      manager: { select: { id: true, name: true } },
-      tasks: { select: { state: true } },
-      _count: { select: { tasks: true, timesheets: true, members: true } }
-    }
-  });
+  // Build dynamic filters
+  const filters = [];
+
+  // Search filter (title, description, client)
+  if (search && search.trim()) {
+    filters.push({
+      OR: [
+        { title: { contains: search.trim(), mode: 'insensitive' } },
+        { description: { contains: search.trim(), mode: 'insensitive' } },
+        { client: { contains: search.trim(), mode: 'insensitive' } }
+      ]
+    });
+  }
+
+  // Status filter
+  if (status && status !== 'ALL') {
+    filters.push({ status });
+  }
+
+  // Client filter
+  if (client && client.trim()) {
+    filters.push({ client: { contains: client.trim(), mode: 'insensitive' } });
+  }
+
+  // Manager filter
+  if (managerId) {
+    filters.push({ managerId });
+  }
+
+  // Date range filters
+  if (startDateFrom) {
+    filters.push({ startDate: { gte: new Date(startDateFrom) } });
+  }
+  if (startDateTo) {
+    filters.push({ startDate: { lte: new Date(startDateTo) } });
+  }
+  if (endDateFrom) {
+    filters.push({ endDate: { gte: new Date(endDateFrom) } });
+  }
+  if (endDateTo) {
+    filters.push({ endDate: { lte: new Date(endDateTo) } });
+  }
+
+  // Budget range filters
+  if (budgetMin) {
+    filters.push({ budgetCents: { gte: parseInt(budgetMin) * 100 } });
+  }
+  if (budgetMax) {
+    filters.push({ budgetCents: { lte: parseInt(budgetMax) * 100 } });
+  }
+
+  // Combine base WHERE with filters
+  const where = filters.length > 0 
+    ? { AND: [baseWhere, ...filters] }
+    : baseWhere;
+
+  // Pagination
+  const pageNum = parseInt(page);
+  const size = parseInt(pageSize);
+  const skip = (pageNum - 1) * size;
+
+  // Sorting
+  const orderBy = {};
+  if (sortBy === 'manager.name') {
+    orderBy.manager = { name: sortOrder };
+  } else {
+    orderBy[sortBy] = sortOrder;
+  }
+
+  const [projects, total] = await Promise.all([
+    prisma.project.findMany({
+      where,
+      orderBy,
+      skip,
+      take: size,
+      include: {
+        manager: { select: { id: true, name: true } },
+        tasks: { select: { state: true } },
+        _count: { select: { tasks: true, timesheets: true, members: true } }
+      }
+    }),
+    prisma.project.count({ where })
+  ]);
 
   // Add task completion statistics to each project
   const projectsWithProgress = projects.map(project => {
@@ -165,7 +259,15 @@ router.get('/', async (req, res) => {
     };
   });
 
-  res.json({ projects: projectsWithProgress });
+  res.json({ 
+    projects: projectsWithProgress,
+    pagination: {
+      currentPage: pageNum,
+      pageSize: size,
+      totalItems: total,
+      totalPages: Math.ceil(total / size)
+    }
+  });
 });
 
 // Get single project with members and tasks summary

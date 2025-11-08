@@ -39,19 +39,109 @@ router.post('/', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   res.status(201).json({ task });
 });
 
-// List tasks for project
+// List tasks for project with advanced filtering
 router.get('/project/:projectId', async (req, res) => {
   const prisma = await prismaPromise;
-  const tasks = await prisma.task.findMany({
-    where: { projectId: req.params.projectId },
-    orderBy: { createdAt: 'desc' },
-    include: {
-      assignee: { select: { id: true, name: true, email: true } },
-      createdBy: { select: { id: true, name: true } },
-      project: { select: { id: true, title: true } }
+  
+  // Extract query parameters for filtering
+  const { 
+    search, 
+    state, 
+    priority, 
+    assigneeId,
+    createdById,
+    dueDateFrom, 
+    dueDateTo,
+    sortBy = 'createdAt',
+    sortOrder = 'desc',
+    page = '1',
+    pageSize = '100'
+  } = req.query;
+
+  // Build dynamic filters
+  const filters = [{ projectId: req.params.projectId }];
+
+  // Search filter (title, description)
+  if (search && search.trim()) {
+    filters.push({
+      OR: [
+        { title: { contains: search.trim(), mode: 'insensitive' } },
+        { description: { contains: search.trim(), mode: 'insensitive' } }
+      ]
+    });
+  }
+
+  // State filter
+  if (state && state !== 'ALL') {
+    filters.push({ state });
+  }
+
+  // Priority filter
+  if (priority && priority !== 'ALL') {
+    filters.push({ priority });
+  }
+
+  // Assignee filter
+  if (assigneeId) {
+    if (assigneeId === 'UNASSIGNED') {
+      filters.push({ assigneeId: null });
+    } else {
+      filters.push({ assigneeId });
+    }
+  }
+
+  // Created by filter
+  if (createdById) {
+    filters.push({ createdById });
+  }
+
+  // Due date range filters
+  if (dueDateFrom) {
+    filters.push({ dueDate: { gte: new Date(dueDateFrom) } });
+  }
+  if (dueDateTo) {
+    filters.push({ dueDate: { lte: new Date(dueDateTo) } });
+  }
+
+  const where = { AND: filters };
+
+  // Pagination
+  const pageNum = parseInt(page);
+  const size = parseInt(pageSize);
+  const skip = (pageNum - 1) * size;
+
+  // Sorting
+  const orderBy = {};
+  if (sortBy === 'assignee.name') {
+    orderBy.assignee = { name: sortOrder };
+  } else {
+    orderBy[sortBy] = sortOrder;
+  }
+
+  const [tasks, total] = await Promise.all([
+    prisma.task.findMany({
+      where,
+      orderBy,
+      skip,
+      take: size,
+      include: {
+        assignee: { select: { id: true, name: true, email: true } },
+        createdBy: { select: { id: true, name: true } },
+        project: { select: { id: true, title: true } }
+      }
+    }),
+    prisma.task.count({ where })
+  ]);
+
+  res.json({ 
+    tasks,
+    pagination: {
+      currentPage: pageNum,
+      pageSize: size,
+      totalItems: total,
+      totalPages: Math.ceil(total / size)
     }
   });
-  res.json({ tasks });
 });
 
 // Update task (Manager/Admin) or member limited state change

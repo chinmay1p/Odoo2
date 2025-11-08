@@ -87,23 +87,147 @@ router.post('/', requireRole('ADMIN', 'MANAGER', 'MEMBER'), upload.single('recei
   }
 });
 
-// List expenses (role scope)
+// List expenses (role scope + advanced filtering)
 router.get('/', async (req, res) => {
   const prisma = await prismaPromise;
-  let where = {};
+  
+  // Extract query parameters for filtering
+  const { 
+    search, 
+    status, 
+    projectId,
+    taskId,
+    userId,
+    billable,
+    amountMin,
+    amountMax,
+    createdFrom,
+    createdTo,
+    sortBy = 'createdAt',
+    sortOrder = 'desc',
+    page = '1',
+    pageSize = '50'
+  } = req.query;
+
+  // Base WHERE clause for role-based access
+  let baseWhere = {};
+  
   // MEMBER sees only their own expenses
   if (req.user.role === 'MEMBER') {
-    where.userId = req.user.id;
+    baseWhere.userId = req.user.id;
   }
   // ADMIN, MANAGER, and SALES see all expenses
   // SALES needs to see expenses to generate invoices for billable expenses
-  if (req.query.projectId) where.projectId = String(req.query.projectId);
-  const expenses = await prisma.expense.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    include: { user: true, project: true, task: true, approvedBy: true }
+
+  // Build dynamic filters
+  const filters = [];
+
+  // Search filter (description)
+  if (search && search.trim()) {
+    filters.push({
+      description: { contains: search.trim(), mode: 'insensitive' }
+    });
+  }
+
+  // Status filter
+  if (status && status !== 'ALL') {
+    if (status.includes(',')) {
+      // Multiple statuses
+      filters.push({ status: { in: status.split(',') } });
+    } else {
+      filters.push({ status });
+    }
+  }
+
+  // Project filter
+  if (projectId) {
+    if (projectId === 'NULL') {
+      filters.push({ projectId: null });
+    } else {
+      filters.push({ projectId: String(projectId) });
+    }
+  }
+
+  // Task filter
+  if (taskId) {
+    if (taskId === 'NULL') {
+      filters.push({ taskId: null });
+    } else {
+      filters.push({ taskId: String(taskId) });
+    }
+  }
+
+  // User filter (for admins/managers to filter by specific user)
+  if (userId && req.user.role !== 'MEMBER') {
+    filters.push({ userId: String(userId) });
+  }
+
+  // Billable filter
+  if (billable !== undefined && billable !== '' && billable !== 'ALL') {
+    filters.push({ billable: billable === 'true' });
+  }
+
+  // Amount range filters (convert to cents)
+  if (amountMin) {
+    filters.push({ amountCents: { gte: parseInt(amountMin) * 100 } });
+  }
+  if (amountMax) {
+    filters.push({ amountCents: { lte: parseInt(amountMax) * 100 } });
+  }
+
+  // Date range filters
+  if (createdFrom) {
+    filters.push({ createdAt: { gte: new Date(createdFrom) } });
+  }
+  if (createdTo) {
+    filters.push({ createdAt: { lte: new Date(createdTo) } });
+  }
+
+  // Combine base WHERE with filters
+  const where = filters.length > 0 
+    ? { AND: [baseWhere, ...filters] }
+    : baseWhere;
+
+  // Pagination
+  const pageNum = parseInt(page);
+  const size = parseInt(pageSize);
+  const skip = (pageNum - 1) * size;
+
+  // Sorting
+  const orderBy = {};
+  if (sortBy === 'user.name') {
+    orderBy.user = { name: sortOrder };
+  } else if (sortBy === 'project.title') {
+    orderBy.project = { title: sortOrder };
+  } else {
+    orderBy[sortBy] = sortOrder;
+  }
+
+  const [expenses, total] = await Promise.all([
+    prisma.expense.findMany({
+      where,
+      orderBy,
+      skip,
+      take: size,
+      include: { 
+        user: { select: { id: true, name: true, email: true } }, 
+        project: { select: { id: true, title: true } }, 
+        task: { select: { id: true, title: true } }, 
+        approvedBy: { select: { id: true, name: true } } 
+      }
+    }),
+    prisma.expense.count({ where })
+  ]);
+
+  res.json({ 
+    expenses,
+    pagination: {
+      currentPage: pageNum,
+      pageSize: size,
+      totalItems: total,
+      totalPages: Math.ceil(total / size)
+    }
   });
-  res.json({ expenses });
 });
 
 // Update expense status
