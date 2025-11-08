@@ -12,12 +12,15 @@ lerna-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+.env*.local
 
 # Build outputs
 dist/
 dist-ssr/
 build/
 *.local
+/.next/
+/out/
 
 # Logs
 logs/
@@ -72,6 +75,7 @@ frontend/.cache/
 .DS_Store
 Thumbs.db
 Desktop.ini
+*.pem
 
 # IDEs
 *.sublime-project
@@ -83,3 +87,14 @@ Desktop.ini
 *.tmp
 *.temp
 .cache/
+
+# Next.js
+/.pnp
+.pnp.js
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Vercel
+.vercel

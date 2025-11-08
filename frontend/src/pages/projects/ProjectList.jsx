@@ -279,7 +279,7 @@ export default function ProjectList() {
             />
 
             <Input
-              label="Budget ($)"
+              label="Budget (₹)"
               type="number"
               placeholder="0.00"
               value={form.budgetCents}
@@ -364,7 +364,7 @@ export default function ProjectList() {
             />
 
             <Input
-              label="Budget ($)"
+              label="Budget (₹)"
               type="number"
               placeholder="0.00"
               value={form.budgetCents}

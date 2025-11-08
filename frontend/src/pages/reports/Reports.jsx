@@ -182,7 +182,7 @@ export default function Reports() {
       header: 'Expenses',
       render: (row) => {
         const userExpenses = expenses
-          .filter(e => e.user?.id === row.id)
+          .filter(e => e.userId === row.id)
           .reduce((sum, e) => sum + e.amountCents, 0);
         return `₹${(userExpenses / 100).toFixed(2)}`;
       },

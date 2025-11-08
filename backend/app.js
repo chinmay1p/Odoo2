@@ -18,6 +18,8 @@ import expenseRoutes from './routes/expenses.js';
 import financeRoutes from './routes/financials.js';
 import userRoutes from './routes/users.js';
 import notificationRoutes from './routes/notifications.js';
+import webhookRoutes from './routes/webhook.js';
+import commandRoutes from './routes/command.js';
 
 const app = express();
 
@@ -63,6 +65,8 @@ app.use('/api/timesheets', timesheetRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/financials', financeRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/webhook', webhookRoutes);
+app.use('/api/webhook', commandRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
