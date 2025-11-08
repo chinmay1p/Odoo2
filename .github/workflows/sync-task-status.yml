@@ -1,0 +1,36 @@
+name: Sync Task Status to OneFlow
+
+on:
+  issues:
+    types: [opened, closed, reopened, edited]
+
+jobs:
+  sync-status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine task state
+        id: determine-state
+        run: |
+          if [ "${{ github.event.action }}" == "closed" ]; then
+            echo "state=DONE" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.action }}" == "reopened" ]; then
+            echo "state=IN_PROGRESS" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.action }}" == "opened" ]; then
+            echo "state=NEW" >> $GITHUB_OUTPUT
+          else
+            echo "state=IN_PROGRESS" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update task status in OneFlow
+        run: |
+          curl -X PATCH ${{ secrets.ONEFLOW_API_URL }}/api/tasks/${{ github.event.issue.number }} \
+            -H "Authorization: Bearer ${{ secrets.ONEFLOW_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"state\": \"${{ steps.determine-state.outputs.state }}\"
+            }" || echo "Task update failed - task may not exist in OneFlow"
+
+      - name: Log sync result
+        run: |
+          echo "Synced issue #${{ github.event.issue.number }} to state: ${{ steps.determine-state.outputs.state }}"
+

@@ -28,6 +28,15 @@ JWT_ACCESS_SECRET="<random-long-string>"
 JWT_REFRESH_SECRET="<random-long-string>"
 FRONTEND_URL="http://localhost:5173"
 PORT=4000
+
+# Slack Integration (optional)
+SLACK_BOT_TOKEN="xoxb-your-slack-bot-token"
+SLACK_SIGNING_SECRET="your-slack-signing-secret"
+SLACK_APP_TOKEN="xapp-your-slack-app-token"
+SLACK_CHANNEL_ID="C1234567890"
+
+# GitHub Integration (optional)
+GITHUB_TOKEN="your-github-personal-access-token"
 ```
 
 ## Install & Migrate
@@ -75,6 +84,8 @@ Signup or login. Access/refresh tokens are stored as httpOnly cookies. Refresh e
 - Audit Logging (mutating requests)
 - Notifications model (for event extensibility)
 - WebSocket subscriptions by userId / projectId
+- **GitHub Integration** (link repositories, auto-create issues from Slack commands)
+- **Slack Integration** (task assignment via `/assign` command)
 
 ## WebSocket
 
@@ -155,6 +166,33 @@ Add specs for:
 ### Jest Note
 Jest was initially included but replaced by Node's native test runner for simpler ESM + Prisma handling. You can safely remove the `jest` devDependency.
 
+## GitHub Integration
+
+OneFlow supports GitHub integration for automatic issue creation from Slack commands. See [GITHUB_INTEGRATION.md](./GITHUB_INTEGRATION.md) for detailed documentation.
+
+### Quick Start
+
+1. Set `GITHUB_TOKEN` in your `.env` file
+2. Link a repository to a project via API:
+   ```bash
+   curl -X POST http://localhost:4000/api/github/projects/{projectId}/repo \
+     -H "Authorization: Bearer YOUR_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"repo": "owner/repo", "autoCreateIssues": true}'
+   ```
+3. Use Slack commands to create tasks and issues:
+   ```bash
+   /assign @username Fix bug --add-issue --labels "bug,urgent"
+   ```
+
+### Features
+
+- Link GitHub repositories to projects
+- Auto-create GitHub issues from Slack commands
+- Control issue creation with `--add-issue` and `--no-issue` flags
+- Add labels, milestones, and assignees
+- Error handling for missing repos, collaborators, etc.
+
 ## Next Steps / Improvements
 
  - Expand test coverage (Node test runner + supertest) across tasks, timesheets, expenses, financials, permissions, and websocket events.
@@ -163,6 +201,8 @@ Jest was initially included but replaced by Node's native test runner for simple
 - Enhance security (rate limits per route, CSRF double-submit tokens, attachment type validation).
 - Add pagination and filtering to listings.
 - Refine analytics (profit %, cashflow forecast, revenue leakage detection).
+- Two-way sync between GitHub issues and tasks
+- GitHub webhook integration for real-time updates
 
 ## License
 Proprietary / Internal Use.

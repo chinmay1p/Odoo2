@@ -4,6 +4,7 @@ import { body, validationResult } from 'express-validator';
 import { getPrisma } from '../utils/db.js';
 import crypto from 'crypto';
 import { signAccessToken, signRefreshToken, setAuthCookies, clearAuthCookies, verifyRefreshToken } from '../utils/jwt.js';
+import { getGitHubUser } from '../utils/github.js';
 
 const router = express.Router();
 
@@ -16,20 +17,84 @@ function handleValidation(req, res) {
 
 router.post(
   '/signup',
-  [body('email').isEmail(), body('password').isLength({ min: 8 }), body('name').notEmpty(), body('role').optional().isIn(['ADMIN', 'MANAGER', 'MEMBER', 'SALES'])],
+  [
+    body('email').isEmail(),
+    body('password').isLength({ min: 8 }),
+    body('name').notEmpty(),
+    body('role').optional().isIn(['ADMIN', 'MANAGER', 'MEMBER', 'SALES']),
+  ],
   async (req, res) => {
-    if (handleValidation(req, res)) return;
-    const { email, password, name, role } = req.body;
-  const prisma = await getPrisma();
-  const existing = await prisma.user.findUnique({ where: { email } });
+    const validationErrors = validationResult(req);
+    if (!validationErrors.isEmpty()) {
+      return res.status(400).json({ errors: validationErrors.array() });
+    }
+
+    const { email, password, name, role, githubUsername } = req.body;
+    
+    // Normalize githubUsername: treat empty string, null, undefined as null
+    const normalizedGitHubUsername = githubUsername && typeof githubUsername === 'string' 
+      ? githubUsername.trim() || null 
+      : null;
+    const prisma = await getPrisma();
+    const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return res.status(409).json({ error: 'Email already registered' });
+
+    // Validate GitHub username if provided
+    let validatedGitHubUsername = null;
+    if (normalizedGitHubUsername) {
+      try {
+        const githubUserResult = await getGitHubUser(normalizedGitHubUsername);
+        if (!githubUserResult.success) {
+          // If GitHub is not configured, allow signup without validation
+          if (githubUserResult.error && githubUserResult.error.includes('GitHub integration not configured')) {
+            console.warn('GitHub validation skipped: GitHub token not configured. Username will be saved without validation.');
+            validatedGitHubUsername = normalizedGitHubUsername;
+          } else {
+            // GitHub is configured but username is invalid
+            return res.status(400).json({
+              error: `Invalid GitHub username: ${githubUserResult.error}. Please check your GitHub username and try again.`,
+            });
+          }
+        } else {
+          // GitHub is configured and username is valid
+          validatedGitHubUsername = githubUserResult.user.login;
+        }
+      } catch (error) {
+        // Unexpected error - log it but allow signup to proceed
+        console.error('Unexpected error during GitHub validation:', error);
+        validatedGitHubUsername = normalizedGitHubUsername;
+      }
+    }
+
     const hash = await bcrypt.hash(password, 12);
-  const user = await prisma.user.create({ data: { email, password: hash, name, role } });
+    const user = await prisma.user.create({
+      data: {
+        email,
+        password: hash,
+        name,
+        role,
+        githubUsername: validatedGitHubUsername,
+      },
+    });
     const accessToken = signAccessToken({ sub: user.id, role: user.role });
     const refreshToken = signRefreshToken({ sub: user.id, role: user.role });
-    await prisma.refreshToken.create({ data: { tokenHash: crypto.createHash('sha256').update(refreshToken).digest('hex'), userId: user.id, expiresAt: new Date(Date.now() + 7 * 86400000) } });
+    await prisma.refreshToken.create({
+      data: {
+        tokenHash: crypto.createHash('sha256').update(refreshToken).digest('hex'),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 86400000),
+      },
+    });
     setAuthCookies(res, accessToken, refreshToken);
-    res.status(201).json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
+    res.status(201).json({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        githubUsername: user.githubUsername,
+      },
+    });
   }
 );
 
@@ -46,8 +111,15 @@ router.post('/login', [body('email').isEmail(), body('password').notEmpty()], as
   const refreshToken = signRefreshToken({ sub: user.id, role: user.role });
   await prisma.refreshToken.create({ data: { tokenHash: crypto.createHash('sha256').update(refreshToken).digest('hex'), userId: user.id, expiresAt: new Date(Date.now() + 7 * 86400000) } });
   setAuthCookies(res, accessToken, refreshToken);
-  console.log("loginnnnnnnnn", user);
-  res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role, name:"Hello" } });
+  res.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      githubUsername: user.githubUsername,
+    },
+  });
 });
 
 router.post('/logout', async (req, res) => {
@@ -68,9 +140,23 @@ router.post('/refresh', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Invalid user' });
     const newAccess = signAccessToken({ sub: user.id, role: user.role });
     const newRefresh = signRefreshToken({ sub: user.id, role: user.role });
-    await prisma.refreshToken.create({ data: { tokenHash: crypto.createHash('sha256').update(newRefresh).digest('hex'), userId: user.id, expiresAt: new Date(Date.now() + 7 * 86400000) } });
+    await prisma.refreshToken.create({
+      data: {
+        tokenHash: crypto.createHash('sha256').update(newRefresh).digest('hex'),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 86400000),
+      },
+    });
     setAuthCookies(res, newAccess, newRefresh);
-    res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        githubUsername: user.githubUsername,
+      },
+    });
   } catch (e) {
     return res.status(401).json({ error: 'Refresh failed' });
   }

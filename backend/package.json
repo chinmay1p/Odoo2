@@ -13,6 +13,7 @@
 		"test": "node --test tests/*.spec.js"
 	},
 	"dependencies": {
+		"@octokit/rest": "^20.1.2",
 		"@prisma/client": "^5.18.0",
 		"@slack/bolt": "^4.6.0",
 		"bcryptjs": "^2.4.3",

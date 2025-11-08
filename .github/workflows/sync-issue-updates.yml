@@ -1,0 +1,36 @@
+name: Sync Issue Updates to OneFlow
+
+on:
+  issues:
+    types: [assigned, unassigned, labeled, unlabeled, milestoned, demilestoned]
+
+jobs:
+  sync-updates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update task in OneFlow
+        run: |
+          # Build update payload based on event type
+          UPDATE_PAYLOAD="{}"
+          
+          if [ "${{ github.event.action }}" == "assigned" ]; then
+            UPDATE_PAYLOAD=$(echo "{\"assigneeId\": \"${{ github.event.assignee.id }}\"}" | jq .)
+          elif [ "${{ github.event.action }}" == "labeled" ]; then
+            LABEL_NAME="${{ github.event.label.name }}"
+            UPDATE_PAYLOAD=$(echo "{\"githubIssueLabels\": [\"$LABEL_NAME\"]}" | jq .)
+          elif [ "${{ github.event.action }}" == "milestoned" ]; then
+            MILESTONE_TITLE="${{ github.event.milestone.title }}"
+            UPDATE_PAYLOAD=$(echo "{\"githubIssueMilestone\": \"$MILESTONE_TITLE\"}" | jq .)
+          fi
+          
+          if [ "$UPDATE_PAYLOAD" != "{}" ]; then
+            curl -X PATCH ${{ secrets.ONEFLOW_API_URL }}/api/tasks/${{ github.event.issue.number }} \
+              -H "Authorization: Bearer ${{ secrets.ONEFLOW_API_TOKEN }}" \
+              -H "Content-Type: application/json" \
+              -d "$UPDATE_PAYLOAD" || echo "Task update failed"
+          fi
+
+      - name: Log sync
+        run: |
+          echo "Synced ${{ github.event.action }} event for issue #${{ github.event.issue.number }}"
+

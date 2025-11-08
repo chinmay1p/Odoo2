@@ -9,6 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { notFound, errorHandler } from './middleware/error.js';
 import { auditLogger } from './utils/audit.js';
+import dotenv from "dotenv";
 
 import authRoutes from './routes/auth.js';
 import projectRoutes from './routes/projects.js';
@@ -20,7 +21,8 @@ import userRoutes from './routes/users.js';
 import notificationRoutes from './routes/notifications.js';
 import webhookRoutes from './routes/webhook.js';
 import commandRoutes from './routes/command.js';
-
+import githubRoutes from './routes/github.js';
+dotenv.config();
 const app = express();
 
 const __filename = fileURLToPath(import.meta.url);
@@ -69,6 +71,7 @@ app.use('/api/financials', financeRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/webhook', webhookRoutes);
 app.use('/api/webhook', commandRoutes);
+app.use('/api/github', githubRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 

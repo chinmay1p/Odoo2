@@ -2,23 +2,112 @@ import express from 'express';
 import { getPrisma } from '../utils/db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { publishEvent } from '../websocket/index.js';
+import { parseRepoString, validateRepository } from '../utils/github.js';
 const router = express.Router();
 
 router.use(requireAuth);
 
 // Create project (Admin + Manager)
 router.post('/', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
-  const prisma = await getPrisma();
-  const { title, description, client, budgetCents, startDate, endDate, managerId } = req.body;
-  const project = await prisma.project.create({
-    data: { title, description, client, budgetCents: budgetCents || 0, startDate: startDate ? new Date(startDate) : null, endDate: endDate ? new Date(endDate) : null, managerId: managerId || req.user.id },
-    include: {
-      manager: { select: { id: true, name: true, email: true } },
-      _count: { select: { tasks: true, timesheets: true, members: true } }
+  try {
+    const prisma = await getPrisma();
+    const {
+      title,
+      description,
+      client,
+      budgetCents,
+      startDate,
+      endDate,
+      managerId,
+      githubRepo,
+      githubAutoCreateIssues,
+      githubDefaultLabels,
+      githubDefaultMilestone,
+    } = req.body;
+
+    // Parse and validate GitHub repository if provided
+    let githubRepoOwner = null;
+    let githubRepoName = null;
+
+    if (githubRepo && typeof githubRepo === 'string' && githubRepo.trim()) {
+      const repoInfo = parseRepoString(githubRepo.trim());
+      if (!repoInfo) {
+        return res.status(400).json({
+          error:
+            'Invalid GitHub repository format. Use "owner/repo" or "https://github.com/owner/repo"',
+        });
+      }
+
+      // Validate repository exists and is accessible (only if GITHUB_TOKEN is set)
+      try {
+        const validation = await validateRepository(repoInfo.owner, repoInfo.repo);
+        if (!validation.valid) {
+          // If GitHub is not configured, allow creation but log warning
+          if (validation.error && validation.error.includes('GitHub client not initialized')) {
+            console.warn(
+              'GitHub repository validation skipped: GitHub token not configured. Repository will be saved without validation.'
+            );
+            githubRepoOwner = repoInfo.owner;
+            githubRepoName = repoInfo.repo;
+          } else {
+            return res.status(400).json({
+              error: `Repository validation failed: ${validation.error}`,
+            });
+          }
+        } else {
+          githubRepoOwner = repoInfo.owner;
+          githubRepoName = repoInfo.repo;
+        }
+      } catch (error) {
+        // If validation fails due to missing token, allow creation
+        console.warn('GitHub validation error:', error.message);
+        githubRepoOwner = repoInfo.owner;
+        githubRepoName = repoInfo.repo;
+      }
     }
-  });
-  publishEvent({ type: 'project_progress', projectId: project.id, payload: { projectId: project.id, status: project.status } });
-  res.status(201).json({ project });
+
+    // Normalize GitHub settings
+    const normalizedAutoCreateIssues = githubAutoCreateIssues === true || githubAutoCreateIssues === 'true';
+    const normalizedLabels = Array.isArray(githubDefaultLabels)
+      ? githubDefaultLabels.filter((label) => label && typeof label === 'string')
+      : githubDefaultLabels && typeof githubDefaultLabels === 'string'
+        ? githubDefaultLabels.split(',').map((l) => l.trim()).filter(Boolean)
+        : [];
+    const normalizedMilestone =
+      githubDefaultMilestone && typeof githubDefaultMilestone === 'string'
+        ? githubDefaultMilestone.trim() || null
+        : null;
+
+    const project = await prisma.project.create({
+      data: {
+        title,
+        description,
+        client,
+        budgetCents: budgetCents || 0,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
+        managerId: managerId || req.user.id,
+        githubRepoOwner,
+        githubRepoName,
+        githubAutoCreateIssues: normalizedAutoCreateIssues,
+        githubDefaultLabels: normalizedLabels,
+        githubDefaultMilestone: normalizedMilestone,
+      },
+      include: {
+        manager: { select: { id: true, name: true, email: true } },
+        _count: { select: { tasks: true, timesheets: true, members: true } },
+      },
+    });
+    publishEvent({
+      type: 'project_progress',
+      projectId: project.id,
+      payload: { projectId: project.id, status: project.status },
+    });
+    res.status(201).json({ project });
+  } catch (error) {
+    console.error('Error creating project:', error);
+    res.status(500).json({ error: error.message || 'Failed to create project' });
+  }
 });
 
 // List projects (role filters)
