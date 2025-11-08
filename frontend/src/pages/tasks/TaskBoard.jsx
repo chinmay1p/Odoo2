@@ -10,6 +10,7 @@ import Input, { Select, Textarea } from '../../components/Input.jsx';
 import Modal from '../../components/Modal.jsx';
 import Badge, { StatusBadge } from '../../components/Badge.jsx';
 import LoadingSpinner from '../../components/LoadingSpinner.jsx';
+import ProgressBar from '../../components/ProgressBar.jsx';
 
 const TASK_STATES = ['NEW', 'IN_PROGRESS', 'BLOCKED', 'DONE'];
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
@@ -177,6 +178,20 @@ export default function TaskBoard() {
           </Button>
         )}
       </div>
+
+      {/* Progress Bar */}
+      {project && project.taskStats && (
+        <Card>
+          <CardContent className="p-6">
+            <ProgressBar
+              taskStats={project.taskStats}
+              showLabel={true}
+              showStats={true}
+              size="md"
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

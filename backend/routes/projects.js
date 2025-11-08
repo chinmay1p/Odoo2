@@ -138,19 +138,67 @@ router.get('/', async (req, res) => {
     orderBy: { createdAt: 'desc' },
     include: {
       manager: { select: { id: true, name: true } },
+      tasks: { select: { state: true } },
       _count: { select: { tasks: true, timesheets: true, members: true } }
     }
   });
 
-  res.json({ projects });
+  // Add task completion statistics to each project
+  const projectsWithProgress = projects.map(project => {
+    const totalTasks = project.tasks.length;
+    const completedTasks = project.tasks.filter(t => t.state === 'DONE').length;
+    const progressPercentage = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+    // Remove tasks array from response, keep only statistics
+    const { tasks, ...projectData } = project;
+
+    return {
+      ...projectData,
+      taskStats: {
+        total: totalTasks,
+        completed: completedTasks,
+        inProgress: project.tasks.filter(t => t.state === 'IN_PROGRESS').length,
+        blocked: project.tasks.filter(t => t.state === 'BLOCKED').length,
+        new: project.tasks.filter(t => t.state === 'NEW').length,
+        progressPercentage
+      }
+    };
+  });
+
+  res.json({ projects: projectsWithProgress });
 });
 
 // Get single project with members and tasks summary
 router.get('/:id', async (req, res) => {
   const prisma = await getPrisma();
-  const project = await prisma.project.findUnique({ where: { id: req.params.id }, include: { manager: true, members: { include: { user: { select: { id: true, name: true, role: true } } } }, tasks: true } });
+  const project = await prisma.project.findUnique({
+    where: { id: req.params.id },
+    include: {
+      manager: true,
+      members: { include: { user: { select: { id: true, name: true, role: true } } } },
+      tasks: { select: { id: true, title: true, state: true, priority: true, dueDate: true, assigneeId: true } }
+    }
+  });
   if (!project) return res.status(404).json({ error: 'Not found' });
-  res.json({ project });
+
+  // Add task completion statistics
+  const totalTasks = project.tasks.length;
+  const completedTasks = project.tasks.filter(t => t.state === 'DONE').length;
+  const progressPercentage = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+  const projectWithStats = {
+    ...project,
+    taskStats: {
+      total: totalTasks,
+      completed: completedTasks,
+      inProgress: project.tasks.filter(t => t.state === 'IN_PROGRESS').length,
+      blocked: project.tasks.filter(t => t.state === 'BLOCKED').length,
+      new: project.tasks.filter(t => t.state === 'NEW').length,
+      progressPercentage
+    }
+  };
+
+  res.json({ project: projectWithStats });
 });
 
 // Update project

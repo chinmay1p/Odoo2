@@ -10,6 +10,7 @@ import Table from '../../components/Table.jsx';
 import { StatusBadge } from '../../components/Badge.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import LoadingSpinner from '../../components/LoadingSpinner.jsx';
+import ProgressBar from '../../components/ProgressBar.jsx';
 
 export default function ProjectList() {
   const { user } = useAuth();
@@ -192,6 +193,14 @@ export default function ProjectList() {
           {!row.startDate && !row.endDate && (
             <span className="text-gray-400">Not set</span>
           )}
+        </div>
+      ),
+    },
+    {
+      header: 'Progress',
+      render: (row) => (
+        <div className="min-w-[200px]">
+          <ProgressBar taskStats={row.taskStats} showLabel={false} size="sm" />
         </div>
       ),
     },
