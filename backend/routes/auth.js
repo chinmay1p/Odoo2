@@ -36,6 +36,7 @@ router.post(
 router.post('/login', [body('email').isEmail(), body('password').notEmpty()], async (req, res) => {
   if (handleValidation(req, res)) return;
   const { email, password } = req.body;
+
   const prisma = await getPrisma();
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) return res.status(401).json({ error: 'Invalid credentials' });
@@ -45,7 +46,8 @@ router.post('/login', [body('email').isEmail(), body('password').notEmpty()], as
   const refreshToken = signRefreshToken({ sub: user.id, role: user.role });
   await prisma.refreshToken.create({ data: { tokenHash: crypto.createHash('sha256').update(refreshToken).digest('hex'), userId: user.id, expiresAt: new Date(Date.now() + 7 * 86400000) } });
   setAuthCookies(res, accessToken, refreshToken);
-  res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
+  console.log("loginnnnnnnnn", user);
+  res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role, name:"Hello" } });
 });
 
 router.post('/logout', async (req, res) => {
