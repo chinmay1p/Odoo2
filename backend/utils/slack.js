@@ -270,8 +270,8 @@ export async function initializeSlack() {
     // Test message to verify connection
     try {
       await webClient.chat.postMessage({
-        channel: process.env.SLACK_CHANNEL_ID,
-        text: 'OneFlow bot is now connected and ready to create tasks!'
+        channel: process.env.SLACK_CHANNEL_ID
+        // text: 'OneFlow bot is now connected and ready to create tasks!'
       });
       console.log('Successfully sent test message to Slack');
     } catch (messageError) {
