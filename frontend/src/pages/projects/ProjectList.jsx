@@ -2,7 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { exportProjectsToCSV } from '../../utils/export.js';
+import {
+  exportProjectsToCSV,
+  exportProjectWiseInvoicesToCSV,
+  exportDetailedProjectInvoicesToCSV,
+  generateProjectWiseInvoiceData,
+  downloadCombinedProjectInvoices,
+  exportCombinedProjectInvoicesCSV
+} from '../../utils/export.js';
 import Card, { CardHeader, CardTitle, CardContent } from '../../components/Card.jsx';
 import Button from '../../components/Button.jsx';
 import Input, { Select, Textarea, Checkbox } from '../../components/Input.jsx';
@@ -20,6 +27,7 @@ export default function ProjectList() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -28,6 +36,7 @@ export default function ProjectList() {
     status: 'PLANNING',
     startDate: '',
     endDate: '',
+    managerId: '',
     githubRepo: '',
     githubAutoCreateIssues: false,
     githubDefaultLabels: '',
@@ -70,6 +79,18 @@ export default function ProjectList() {
     loadManagers();
   }, []);
 
+  useEffect(() => {
+    // Close export dropdown when clicking outside
+    function handleClickOutside(event) {
+      if (exportDropdownOpen && !event.target.closest('.relative')) {
+        setExportDropdownOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [exportDropdownOpen]);
+
   async function loadManagers() {
     try {
       const res = await api.get('/users?role=MANAGER');
@@ -110,6 +131,8 @@ export default function ProjectList() {
       const data = {
         ...form,
         budgetCents: parseInt(form.budgetCents) * 100, // Convert to cents
+        // For managers, use their own ID as manager. For admins, use the selected manager.
+        managerId: user?.role === 'MANAGER' ? user.id : form.managerId || undefined,
         // Only include GitHub fields if repository is provided
         githubRepo: form.githubRepo?.trim() || undefined,
         githubAutoCreateIssues: form.githubAutoCreateIssues || false,
@@ -129,6 +152,7 @@ export default function ProjectList() {
         status: 'PLANNING',
         startDate: '',
         endDate: '',
+        managerId: '',
         githubRepo: '',
         githubAutoCreateIssues: false,
         githubDefaultLabels: '',
@@ -150,7 +174,12 @@ export default function ProjectList() {
       budgetCents: project.budgetCents / 100,
       status: project.status,
       startDate: project.startDate ? new Date(project.startDate).toISOString().split('T')[0] : '',
-      endDate: project.endDate ? new Date(project.endDate).toISOString().split('T')[0] : ''
+      endDate: project.endDate ? new Date(project.endDate).toISOString().split('T')[0] : '',
+      managerId: project.managerId || '',
+      githubRepo: project.githubRepo || '',
+      githubAutoCreateIssues: project.githubAutoCreateIssues || false,
+      githubDefaultLabels: project.githubDefaultLabels?.join(', ') || '',
+      githubDefaultMilestone: project.githubDefaultMilestone || ''
     });
     setEditModalOpen(true);
   }
@@ -160,7 +189,16 @@ export default function ProjectList() {
     try {
       const data = {
         ...form,
-        budgetCents: parseInt(form.budgetCents) * 100
+        budgetCents: parseInt(form.budgetCents) * 100,
+        // For managers, preserve their manager ID if they are editing their own project
+        // For admins, use the selected manager
+        managerId: user?.role === 'ADMIN' ? form.managerId || undefined : form.managerId,
+        githubRepo: form.githubRepo?.trim() || undefined,
+        githubAutoCreateIssues: form.githubAutoCreateIssues || false,
+        githubDefaultLabels: form.githubDefaultLabels?.trim()
+          ? form.githubDefaultLabels.split(',').map((l) => l.trim()).filter(Boolean)
+          : undefined,
+        githubDefaultMilestone: form.githubDefaultMilestone?.trim() || undefined
       };
       await api.patch(`/projects/${editingProject.id}`, data);
       addToast('Project updated successfully!', 'success');
@@ -173,14 +211,123 @@ export default function ProjectList() {
   }
 
   const canCreate = ['ADMIN', 'MANAGER'].includes(user?.role);
+  const canDownloadInvoices = ['ADMIN', 'SALES'].includes(user?.role);
+  const canExport = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
 
   function handleExport() {
     try {
+      console.log('Export function called');
+      console.log('Projects data:', projects);
+
+      if (!projects || projects.length === 0) {
+        addToast('No projects to export', 'warning');
+        return;
+      }
+
+      console.log('Starting export for', projects.length, 'projects');
       const filename = `projects-${new Date().toISOString().split('T')[0]}.csv`;
-      exportProjectsToCSV(filteredProjects, filename);
+      exportProjectsToCSV(projects, filename);
       addToast('Projects exported successfully!', 'success');
     } catch (error) {
-      addToast('Failed to export projects', 'error');
+      console.error('Export error:', error);
+      addToast(`Failed to export projects: ${error.message}`, 'error');
+    }
+  }
+
+  async function handleProjectWiseInvoiceExport(type = 'summary') {
+    try {
+      addToast('Fetching project-wise invoice data...', 'info');
+
+      // Fetch project-wise invoice data from backend
+      const response = await api.get('/financials/project-wise-invoices');
+      const projectData = response.data.projectSummaries;
+
+      const filename = `project-wise-invoices-${type}-${new Date().toISOString().split('T')[0]}.csv`;
+
+      if (type === 'summary') {
+        // Export summary view
+        const summaryData = projectData.map(project => ({
+          projectTitle: project.title,
+          projectClient: project.client || 'No Client',
+          projectStatus: project.status,
+          projectManager: project.manager?.name || 'No Manager',
+          projectBudget: `₹${(project.budgetCents / 100).toFixed(2)}`,
+          invoiceCount: project.invoiceCount,
+          totalAmount: `₹${(project.totalAmountCents / 100).toFixed(2)}`,
+          paidAmount: `₹${(project.paidAmountCents / 100).toFixed(2)}`,
+          pendingAmount: `₹${(project.pendingAmountCents / 100).toFixed(2)}`,
+          invoiceNumbers: project.invoices.map(inv => inv.number).join(', ') || 'No Invoices',
+          latestInvoiceDate: project.latestInvoiceDate
+            ? new Date(project.latestInvoiceDate).toLocaleDateString()
+            : 'No Invoices',
+          firstInvoiceDate: project.firstInvoiceDate
+            ? new Date(project.firstInvoiceDate).toLocaleDateString()
+            : 'No Invoices',
+        }));
+
+        exportProjectWiseInvoicesToCSV(summaryData, filename);
+      } else {
+        // Export detailed view
+        const detailedData = projectData.map(project => ({
+          ...project,
+          projectTitle: project.title,
+          projectClient: project.client || 'No Client',
+          projectManager: project.manager?.name || 'No Manager',
+          projectBudget: `₹${(project.budgetCents / 100).toFixed(2)}`,
+        }));
+
+        exportDetailedProjectInvoicesToCSV(detailedData, filename);
+      }
+
+      addToast(`Project-wise invoices (${type}) exported successfully!`, 'success');
+    } catch (error) {
+      console.error('Export error:', error);
+      addToast('Failed to export project-wise invoices', 'error');
+    }
+  }
+
+  async function handleCombinedInvoiceDownload(projectId, projectTitle) {
+    try {
+      addToast('Generating combined invoice PDF...', 'info');
+      await downloadCombinedProjectInvoices(projectId, projectTitle);
+      addToast('Combined invoice PDF downloaded successfully!', 'success');
+    } catch (error) {
+      console.error('Download error:', error);
+
+      // Provide specific error messages based on the error
+      let errorMessage = 'Failed to download combined invoice PDF';
+
+      if (error.message.includes('No invoices found for this project')) {
+        errorMessage = `No invoices have been generated for "${projectTitle}" yet. Please ask your finance team to create invoices for this project first.`;
+      } else if (error.message.includes('Project not found')) {
+        errorMessage = 'Project not found. Please refresh the page and try again.';
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+
+      addToast(errorMessage, 'warning');
+    }
+  }
+
+  async function handleCombinedInvoicesExport() {
+    try {
+      addToast('Fetching combined invoice data...', 'info');
+
+      const response = await api.get('/financials/project-wise-invoices');
+      const projectData = response.data.projectSummaries.filter(p => p.invoiceCount > 0);
+
+      if (projectData.length === 0) {
+        addToast('No projects with invoices found', 'warning');
+        return;
+      }
+
+      const filename = `combined-project-invoices-${new Date().toISOString().split('T')[0]}.csv`;
+      exportCombinedProjectInvoicesCSV(projectData, filename);
+
+      addToast('Combined invoices data exported successfully!', 'success');
+    } catch (error) {
+      console.error('Export error:', error);
+      addToast('Failed to export combined invoices data', 'error');
     }
   }
 
@@ -264,12 +411,76 @@ export default function ProjectList() {
           </p>
         </div>
         <div className="flex gap-3">
-          <Button variant="outline" onClick={handleExport}>
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export
-          </Button>
+          {canExport && (
+            <div className="relative">
+              <Button
+                variant="outline"
+                onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
+                className="relative"
+              >
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Export
+                <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </Button>
+
+              {exportDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-10">
+                  <div className="py-1">
+                    <button
+                      onClick={() => {
+                        console.log('Export button clicked');
+                        handleExport();
+                        setExportDropdownOpen(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      <div className="font-medium">Export Projects</div>
+                      <div className="text-xs text-gray-500">Basic project information</div>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleProjectWiseInvoiceExport('summary');
+                        setExportDropdownOpen(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      <div className="font-medium">Project-wise Invoice Summary</div>
+                      <div className="text-xs text-gray-500">Invoice totals per project</div>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleProjectWiseInvoiceExport('detailed');
+                        setExportDropdownOpen(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      <div className="font-medium">Detailed Project Invoices</div>
+                      <div className="text-xs text-gray-500">All invoices with project details</div>
+                    </button>
+                    {canDownloadInvoices && (
+                      <>
+                        <div className="border-t border-gray-200 dark:border-gray-600"></div>
+                        <button
+                          onClick={() => {
+                            handleCombinedInvoicesExport();
+                            setExportDropdownOpen(false);
+                          }}
+                          className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                        >
+                          <div className="font-medium">📄 Combined Invoices Report</div>
+                          <div className="text-xs text-gray-500">Detailed combined invoice analysis</div>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {canCreate && (
             <Button onClick={() => setModalOpen(true)}>
               <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -487,6 +698,8 @@ export default function ProjectList() {
                   project={project}
                   canCreate={canCreate}
                   onEdit={openEditModal}
+                  onDownloadInvoices={handleCombinedInvoiceDownload}
+                  canDownloadInvoices={canDownloadInvoices}
                 />
               ))}
             </div>
@@ -520,6 +733,8 @@ export default function ProjectList() {
                       project={project}
                       canCreate={canCreate}
                       onEdit={openEditModal}
+                      onDownloadInvoices={handleCombinedInvoiceDownload}
+                      canDownloadInvoices={canDownloadInvoices}
                     />
                   ))}
                 </div>
@@ -601,6 +816,20 @@ export default function ProjectList() {
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
           </Select>
+
+          {user?.role === 'ADMIN' && (
+            <Select
+              label="Project Manager"
+              value={form.managerId}
+              onChange={(e) => setForm({ ...form, managerId: e.target.value })}
+              required
+            >
+              <option value="">Select Manager</option>
+              {managers.map(manager => (
+                <option key={manager.id} value={manager.id}>{manager.name}</option>
+              ))}
+            </Select>
+          )}
 
           <div className="grid grid-cols-2 gap-6">
             <Input
@@ -759,6 +988,20 @@ export default function ProjectList() {
             <option value="CANCELLED">Cancelled</option>
           </Select>
 
+          {user?.role === 'ADMIN' && (
+            <Select
+              label="Project Manager"
+              value={form.managerId}
+              onChange={(e) => setForm({ ...form, managerId: e.target.value })}
+              required
+            >
+              <option value="">Select Manager</option>
+              {managers.map(manager => (
+                <option key={manager.id} value={manager.id}>{manager.name}</option>
+              ))}
+            </Select>
+          )}
+
           <div className="grid grid-cols-2 gap-6">
             <Input
               label="Start Date"
@@ -781,7 +1024,7 @@ export default function ProjectList() {
 }
 
 // ProjectCard Component
-function ProjectCard({ project, canCreate, onEdit }) {
+function ProjectCard({ project, canCreate, onEdit, onDownloadInvoices, canDownloadInvoices }) {
   return (
     <Card className="flex flex-col h-full hover:shadow-lg transition-shadow">
       <CardContent className="flex-1 p-6 space-y-4">
@@ -871,14 +1114,14 @@ function ProjectCard({ project, canCreate, onEdit }) {
 
         {/* Stats */}
         {project._count && (
-          <div className="grid grid-cols-3 gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
             <div className="text-center">
               <div className="text-xl font-bold text-gray-900 dark:text-gray-100">
                 {project._count.tasks || 0}
               </div>
               <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Tasks</div>
             </div>
-            <div className="text-center border-l border-r border-gray-200 dark:border-gray-700">
+            <div className="text-center">
               <div className="text-xl font-bold text-gray-900 dark:text-gray-100">
                 {project._count.members || 0}
               </div>
@@ -890,12 +1133,18 @@ function ProjectCard({ project, canCreate, onEdit }) {
               </div>
               <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Logs</div>
             </div>
+            <div className="text-center">
+              <div className={`text-xl font-bold ${(project._count.invoices || 0) > 0 ? 'text-green-600 dark:text-green-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                {project._count.invoices || 0}
+              </div>
+              <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Invoices</div>
+            </div>
           </div>
         )}
       </CardContent>
 
       {/* Footer with Actions */}
-      <div className="px-6 pb-6">
+      <div className="px-6 pb-6 space-y-3">
         <Link to={`/dashboard/tasks/${project.id}`} className="block">
           <Button className="w-full" variant="outline">
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -904,6 +1153,26 @@ function ProjectCard({ project, canCreate, onEdit }) {
             View Tasks
           </Button>
         </Link>
+
+        {/* Combined Invoice Download Button */}
+        {canDownloadInvoices && (
+          <Button
+            className="w-full"
+            variant="secondary"
+            onClick={() => onDownloadInvoices && onDownloadInvoices(project.id, project.title)}
+            title={
+              project._count?.invoices === 0
+                ? "No invoices available for this project"
+                : "Download combined invoices for this project as PDF"
+            }
+            disabled={project._count?.invoices === 0}
+          >
+            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            {project._count?.invoices === 0 ? 'No Invoices Available' : 'Download Invoices PDF'}
+          </Button>
+        )}
       </div>
     </Card>
   );

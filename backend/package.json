@@ -13,7 +13,10 @@
 		"test": "node --test tests/*.spec.js",
 		"seed:sales": "node scripts/seed-sales-data.js",
 		"seed:manager": "node scripts/seed-manager-data.js",
-		"seed:all": "node scripts/seed-sales-data.js && node scripts/seed-manager-data.js"
+		"seed:all": "node scripts/seed-sales-data.js && node scripts/seed-manager-data.js",
+		"seed:dummy": "node scripts/seed-dummy-data.js",
+		"seed:force": "node scripts/force-reset-dummy-data.js",
+		"check:dummy": "node scripts/check-dummy-data.js"
 	},
 	"dependencies": {
 		"@octokit/rest": "^20.1.2",
@@ -32,6 +35,7 @@
 		"morgan": "^1.10.0",
 		"multer": "^1.4.5-lts.1",
 		"pdfkit": "^0.17.2",
+		"tesseract.js": "^6.0.1",
 		"ws": "^8.18.0"
 	},
 	"devDependencies": {

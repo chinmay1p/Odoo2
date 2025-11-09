@@ -47,7 +47,13 @@ router.get('/dashboard/kpis', async (req, res) => {
         where: { projectId: { in: projectIds }, status: 'SUBMITTED' },
       }),
       prisma.expense.count({
-        where: { projectId: { in: projectIds }, status: 'SUBMITTED' },
+        where: {
+          AND: [
+            { projectId: { not: null } }, // Only expenses with projects
+            { project: { managerId: userId } }, // Only projects managed by this user
+            { status: 'SUBMITTED' }
+          ]
+        },
       }),
       prisma.project.aggregate({
         where,
@@ -384,27 +390,22 @@ router.get('/analytics/top-projects', async (req, res) => {
   }
 });
 
-// Pending Approvals
+// Pending Approvals - Only for projects managed by this manager
 router.get('/analytics/pending-approvals', async (req, res) => {
   try {
     const prisma = await getPrisma();
     const userId = req.user.id;
 
-    const projectWhere = {
-      OR: [{ managerId: userId }, { members: { some: { userId: userId } } }],
-    };
-
-    const projectIds = await prisma.project
-      .findMany({
-        where: projectWhere,
-        select: { id: true },
-      })
-      .then((projects) => projects.map((p) => p.id));
+    // Only get projects managed by this user (not member projects)
+    const managedProjectIds = await prisma.project.findMany({
+      where: { managerId: userId }, // Only projects they manage
+      select: { id: true }
+    }).then(projects => projects.map(p => p.id));
 
     const [pendingTimesheets, pendingExpenses] = await Promise.all([
       prisma.timesheet.findMany({
         where: {
-          projectId: { in: projectIds },
+          projectId: { in: managedProjectIds },
           status: 'SUBMITTED',
         },
         include: {
@@ -416,8 +417,11 @@ router.get('/analytics/pending-approvals', async (req, res) => {
       }),
       prisma.expense.findMany({
         where: {
-          projectId: { in: projectIds },
-          status: 'SUBMITTED',
+          AND: [
+            { projectId: { not: null } }, // Only expenses with projects
+            { project: { managerId: userId } }, // Only projects managed by this user
+            { status: 'SUBMITTED' }
+          ]
         },
         include: {
           user: { select: { id: true, name: true } },

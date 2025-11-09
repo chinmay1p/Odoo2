@@ -50,13 +50,13 @@ export default function App() {
             <Route path="tasks/:projectId" element={<TaskBoard />} />
             <Route path="timesheets" element={<Timesheets />} />
             <Route path="expenses" element={<Expenses />} />
-            <Route path="financials" element={<Protected roles={["ADMIN", "MANAGER", "SALES"]}><Financials /></Protected>} />
+            <Route path="financials" element={<Protected roles={["ADMIN", "SALES"]}><Financials /></Protected>} />
             <Route path="users" element={<Protected roles={["ADMIN"]}><Users /></Protected>} />
             <Route path="reports" element={<Protected roles={["ADMIN", "MANAGER"]}><Reports /></Protected>} />
             <Route path="profile" element={<Profile />} />
             <Route path="manager" element={<Protected roles={["ADMIN", "MANAGER"]}><ManagerDashboard /></Protected>} />
             <Route path="employee" element={<Protected roles={["MEMBER", "MANAGER", "ADMIN"]}><EmployeeDashboard /></Protected>} />
-            <Route path="sales" element={<Protected roles={["SALES", "ADMIN", "MANAGER"]}><SalesDashboard /></Protected>} />
+            <Route path="sales" element={<Protected roles={["SALES", "ADMIN"]}><SalesDashboard /></Protected>} />
             <Route path="admin" element={<Protected roles={["ADMIN"]}><AdminDashboard /></Protected>} />
           </Route>
         </Routes>

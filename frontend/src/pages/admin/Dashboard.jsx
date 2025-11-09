@@ -178,14 +178,14 @@ export default function AdminDashboard() {
               {pendingApprovals.timesheets.length > 0 && (
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-yellow-700 dark:text-yellow-300">
-                    {pendingApprovals.timesheets.length} timesheet(s) pending approval
+                    {pendingApprovals.timesheets.length} timesheet(s) pending approval by project managers
                   </span>
                   <Button
                     size="sm"
-                    onClick={() => navigate('/timesheets')}
+                    onClick={() => navigate('/dashboard/manager')}
                     variant="outline"
                   >
-                    Review
+                    View Manager Dashboard
                   </Button>
                 </div>
               )}
@@ -626,37 +626,6 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Recent Invoices Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Invoices</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-auto border rounded divide-y text-sm">
-            {invoices.length === 0 ? (
-              <div className="p-4 text-center text-gray-500">No invoices yet</div>
-            ) : (
-              invoices.slice(0, 10).map((i) => (
-                <div key={i.id} className="p-3 flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-800">
-                  <div>
-                    <div className="font-medium text-gray-900 dark:text-gray-100">{i.number}</div>
-                    <div className="text-xs text-gray-500 mt-1">
-                      {i.project?.title || 'No project'}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className="font-semibold text-gray-900 dark:text-gray-100">
-                      {formatMoney(i.totalCents)}
-                    </span>
-                    <Badge variant={getStatusVariant(i.status)}>{i.status}</Badge>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

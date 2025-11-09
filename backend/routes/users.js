@@ -14,9 +14,33 @@ router.get('/me', async (req, res) => {
 });
 
 // List users (accessible by ADMIN, MANAGER, and SALES for project/task assignment)
-router.get('/', requireRole('ADMIN', 'MANAGER', 'SALES'), async (req, res) => {
+// MEMBER can only access managers for filtering purposes
+router.get('/', requireRole('ADMIN', 'MANAGER', 'SALES', 'MEMBER'), async (req, res) => {
   const prisma = await getPrisma();
-  const users = await prisma.user.findMany({ select: { id: true, email: true, name: true, role: true, createdAt: true } });
+  const { role } = req.query;
+
+  // MEMBER role can only fetch managers, not all users
+  if (req.user.role === 'MEMBER') {
+    if (role !== 'MANAGER') {
+      return res.status(403).json({ error: 'Members can only access manager information for filtering' });
+    }
+    const users = await prisma.user.findMany({
+      where: { role: 'MANAGER' },
+      select: { id: true, email: true, name: true, role: true }
+    });
+    return res.json({ users });
+  }
+
+  // Other roles can access all users or filter by role
+  let whereClause = {};
+  if (role) {
+    whereClause.role = role;
+  }
+
+  const users = await prisma.user.findMany({
+    where: whereClause,
+    select: { id: true, email: true, name: true, role: true, createdAt: true }
+  });
   res.json({ users });
 });
 

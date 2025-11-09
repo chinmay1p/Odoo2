@@ -18,10 +18,9 @@ export default function Layout() {
   const navigation = [
     { name: 'Dashboard', path: '/dashboard', icon: HomeIcon, roles: ['ADMIN', 'MANAGER', 'MEMBER', 'SALES'] },
     { name: 'Projects', path: '/dashboard/projects', icon: FolderIcon, roles: ['ADMIN', 'MANAGER', 'MEMBER', 'SALES'] },
-    { name: 'Tasks', path: '/dashboard/tasks', icon: CheckSquareIcon, roles: ['ADMIN', 'MANAGER', 'MEMBER'] },
-    { name: 'Timesheets', path: '/dashboard/timesheets', icon: ClockIcon, roles: ['ADMIN', 'MANAGER', 'MEMBER'] },
+    { name: 'Timesheets', path: '/dashboard/timesheets', icon: ClockIcon, roles: ['MANAGER', 'MEMBER'] },
     { name: 'Expenses', path: '/dashboard/expenses', icon: DollarIcon, roles: ['ADMIN', 'MANAGER', 'MEMBER'] },
-    { name: 'Financials', path: '/dashboard/financials', icon: ChartIcon, roles: ['ADMIN', 'MANAGER', 'SALES'] },
+    { name: 'Financials', path: '/dashboard/financials', icon: ChartIcon, roles: ['ADMIN', 'SALES'] },
     { name: 'Users', path: '/dashboard/users', icon: UsersIcon, roles: ['ADMIN'] },
     { name: 'Reports', path: '/dashboard/reports', icon: DocumentIcon, roles: ['ADMIN', 'MANAGER'] },
   ];
@@ -43,9 +42,9 @@ export default function Layout() {
         <div className="h-16 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800 flex-shrink-0">
           {sidebarOpen && (
             <div className="flex items-center gap-2">
-              <img 
-                src={logo} 
-                alt="OneFloww Logo" 
+              <img
+                src={logo}
+                alt="OneFloww Logo"
                 className="w-8 h-8 object-contain"
               />
               <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-violet-600 bg-clip-text text-transparent">
@@ -55,9 +54,9 @@ export default function Layout() {
           )}
           {!sidebarOpen && (
             <div className="flex justify-center">
-              <img 
-                src={logo} 
-                alt="OneFloww Logo" 
+              <img
+                src={logo}
+                alt="OneFloww Logo"
                 className="w-8 h-8 object-contain"
               />
             </div>
@@ -186,8 +185,10 @@ export default function Layout() {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-6 overflow-y-auto scrollbar-thin">
-          <Outlet />
+        <main className="flex-1 p-4 lg:p-6 overflow-y-auto scrollbar-thin">
+          <div className="max-w-7xl mx-auto">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
@@ -207,14 +208,6 @@ function FolderIcon() {
   return (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-    </svg>
-  );
-}
-
-function CheckSquareIcon() {
-  return (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
     </svg>
   );
 }

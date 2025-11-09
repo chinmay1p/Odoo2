@@ -5,7 +5,8 @@ export default function Table({
   data,
   onRowClick,
   emptyMessage = 'No data available',
-  className = ''
+  className = '',
+  responsive = true
 }) {
   return (
     <div className={`overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 ${className}`}>
@@ -15,7 +16,7 @@ export default function Table({
             {columns.map((column, idx) => (
               <th
                 key={idx}
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+                className={`px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider ${column.className || ''}`}
               >
                 {column.header}
               </th>
@@ -27,7 +28,7 @@ export default function Table({
             <tr>
               <td
                 colSpan={columns.length}
-                className="px-6 py-8 text-center text-sm text-gray-500 dark:text-gray-400"
+                className="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400"
               >
                 {emptyMessage}
               </td>
@@ -45,7 +46,7 @@ export default function Table({
                 {columns.map((column, colIdx) => (
                   <td
                     key={colIdx}
-                    className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100"
+                    className={`px-3 py-4 text-sm text-gray-900 dark:text-gray-100 break-words ${columns[colIdx].className || ''}`}
                   >
                     {column.render ? column.render(row) : row[column.accessor]}
                   </td>

@@ -10,7 +10,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 // --- Sales Orders ---
-router.post('/sales-orders', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.post('/sales-orders', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const { number, projectId, totalCents } = req.body;
   const so = await prisma.salesOrder.create({ data: { number, projectId: projectId || null, totalCents: Number(totalCents || 0) } });
@@ -23,14 +23,14 @@ router.get('/sales-orders', async (req, res) => {
   res.json({ salesOrders: items });
 });
 
-router.post('/sales-orders/:id/post', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.post('/sales-orders/:id/post', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const so = await prisma.salesOrder.update({ where: { id: req.params.id }, data: { status: 'POSTED', postedAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: so.projectId, payload: { doc: 'SO', id: so.id, status: so.status } });
   res.json({ salesOrder: so });
 });
 
-router.post('/sales-orders/:id/pay', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.post('/sales-orders/:id/pay', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const so = await prisma.salesOrder.update({ where: { id: req.params.id }, data: { status: 'PAID', paidAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: so.projectId, payload: { doc: 'SO', id: so.id, status: so.status } });
@@ -38,7 +38,7 @@ router.post('/sales-orders/:id/pay', requireRole('ADMIN', 'SALES', 'MANAGER'), a
 });
 
 // --- Invoices ---
-router.post('/invoices', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.post('/invoices', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const { number, projectId, totalCents } = req.body;
   const inv = await prisma.invoice.create({ data: { number, projectId: projectId || null, totalCents: Number(totalCents || 0) } });
@@ -47,18 +47,92 @@ router.post('/invoices', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, r
 
 router.get('/invoices', async (req, res) => {
   const prisma = await prismaPromise;
-  const items = await prisma.invoice.findMany({ orderBy: { createdAt: 'desc' } });
+  const items = await prisma.invoice.findMany({
+    include: {
+      project: {
+        include: { manager: true }
+      }
+    },
+    orderBy: { createdAt: 'desc' }
+  });
   res.json({ invoices: items });
 });
 
-router.post('/invoices/:id/post', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+// Get project-wise invoice summary
+router.get('/project-wise-invoices', async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+
+    // Get all projects with their invoices
+    const projects = await prisma.project.findMany({
+      include: {
+        manager: {
+          select: { id: true, name: true }
+        },
+        invoices: {
+          orderBy: { createdAt: 'desc' }
+        }
+      },
+      orderBy: { title: 'asc' }
+    });
+
+    // Calculate summary for each project
+    const projectSummaries = projects.map(project => {
+      const invoices = project.invoices || [];
+
+      const totalAmount = invoices.reduce((sum, inv) => sum + (inv.totalCents || 0), 0);
+      const paidAmount = invoices
+        .filter(inv => inv.status === 'PAID')
+        .reduce((sum, inv) => sum + (inv.totalCents || 0), 0);
+      const draftAmount = invoices
+        .filter(inv => inv.status === 'DRAFT')
+        .reduce((sum, inv) => sum + (inv.totalCents || 0), 0);
+      const postedAmount = invoices
+        .filter(inv => inv.status === 'POSTED')
+        .reduce((sum, inv) => sum + (inv.totalCents || 0), 0);
+
+      const invoiceDates = invoices
+        .map(inv => new Date(inv.createdAt))
+        .filter(date => !isNaN(date));
+
+      return {
+        id: project.id,
+        title: project.title,
+        client: project.client,
+        status: project.status,
+        manager: project.manager,
+        budgetCents: project.budgetCents,
+        invoiceCount: invoices.length,
+        totalAmountCents: totalAmount,
+        paidAmountCents: paidAmount,
+        draftAmountCents: draftAmount,
+        postedAmountCents: postedAmount,
+        pendingAmountCents: totalAmount - paidAmount,
+        latestInvoiceDate: invoiceDates.length > 0
+          ? new Date(Math.max(...invoiceDates))
+          : null,
+        firstInvoiceDate: invoiceDates.length > 0
+          ? new Date(Math.min(...invoiceDates))
+          : null,
+        invoices: invoices
+      };
+    });
+
+    res.json({ projectSummaries });
+  } catch (error) {
+    console.error('Error fetching project-wise invoices:', error);
+    res.status(500).json({ error: 'Failed to fetch project-wise invoices' });
+  }
+});
+
+router.post('/invoices/:id/post', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const inv = await prisma.invoice.update({ where: { id: req.params.id }, data: { status: 'POSTED', postedAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: inv.projectId, payload: { doc: 'INV', id: inv.id, status: inv.status } });
   res.json({ invoice: inv });
 });
 
-router.post('/invoices/:id/pay', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.post('/invoices/:id/pay', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const inv = await prisma.invoice.update({ where: { id: req.params.id }, data: { status: 'PAID', paidAt: new Date() } });
   publishEvent({ type: 'invoice_state', projectId: inv.projectId, payload: { doc: 'INV', id: inv.id, status: inv.status } });
@@ -66,7 +140,7 @@ router.post('/invoices/:id/pay', requireRole('ADMIN', 'SALES', 'MANAGER'), async
 });
 
 // Generate invoice from expenses
-router.post('/invoices/generate-from-expenses', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.post('/invoices/generate-from-expenses', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const { expenseIds, projectId } = req.body;
@@ -127,7 +201,7 @@ router.post('/invoices/generate-from-expenses', requireRole('ADMIN', 'SALES', 'M
 });
 
 // Download invoice as PDF
-router.get('/invoices/:id/pdf', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/invoices/:id/pdf', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const invoice = await prisma.invoice.findUnique({
@@ -255,7 +329,7 @@ router.get('/invoices/:id/pdf', requireRole('ADMIN', 'SALES', 'MANAGER'), async 
 });
 
 // --- Purchase Orders ---
-router.post('/purchase-orders', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+router.post('/purchase-orders', requireRole('ADMIN'), async (req, res) => {
   const prisma = await prismaPromise;
   const { number, projectId, totalCents } = req.body;
   const po = await prisma.purchaseOrder.create({ data: { number, projectId: projectId || null, totalCents: Number(totalCents || 0) } });
@@ -269,7 +343,7 @@ router.get('/purchase-orders', async (req, res) => {
 });
 
 // --- Vendor Bills ---
-router.post('/vendor-bills', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+router.post('/vendor-bills', requireRole('ADMIN'), async (req, res) => {
   const prisma = await prismaPromise;
   const { number, projectId, totalCents } = req.body;
   const vb = await prisma.vendorBill.create({ data: { number, projectId: projectId || null, totalCents: Number(totalCents || 0) } });
@@ -283,7 +357,7 @@ router.get('/vendor-bills', async (req, res) => {
 });
 
 // Finance KPIs
-router.get('/dashboard/kpis', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/dashboard/kpis', requireRole('ADMIN', 'SALES'), async (req, res) => {
   const prisma = await prismaPromise;
   const [revMonth, receivables, overdue, vendorBills, invoices] = await Promise.all([
     prisma.invoice.aggregate({ _sum: { totalCents: true }, where: { status: { in: ['POSTED', 'PAID'] }, postedAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) } } }),
@@ -302,17 +376,17 @@ router.get('/dashboard/kpis', requireRole('ADMIN', 'SALES', 'MANAGER'), async (r
 });
 
 // Sales Analytics - Monthly Revenue
-router.get('/analytics/monthly-revenue', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/analytics/monthly-revenue', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const months = [];
     const now = new Date();
-    
+
     // Get last 12 months
     for (let i = 11; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const nextMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
-      
+
       const revenue = await prisma.invoice.aggregate({
         _sum: { totalCents: true },
         where: {
@@ -323,13 +397,13 @@ router.get('/analytics/monthly-revenue', requireRole('ADMIN', 'SALES', 'MANAGER'
           },
         },
       });
-      
+
       months.push({
         month: date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
         revenue: revenue._sum.totalCents || 0,
       });
     }
-    
+
     res.json({ data: months });
   } catch (error) {
     console.error('Error fetching monthly revenue:', error);
@@ -338,7 +412,7 @@ router.get('/analytics/monthly-revenue', requireRole('ADMIN', 'SALES', 'MANAGER'
 });
 
 // Sales Analytics - Revenue by Client
-router.get('/analytics/revenue-by-client', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/analytics/revenue-by-client', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const invoices = await prisma.invoice.findMany({
@@ -352,18 +426,18 @@ router.get('/analytics/revenue-by-client', requireRole('ADMIN', 'SALES', 'MANAGE
         },
       },
     });
-    
+
     const clientRevenue = {};
     invoices.forEach((inv) => {
       const client = inv.project?.client || 'No Client';
       clientRevenue[client] = (clientRevenue[client] || 0) + inv.totalCents;
     });
-    
+
     const data = Object.entries(clientRevenue)
       .map(([client, revenue]) => ({ client, revenue }))
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 10); // Top 10 clients
-    
+
     res.json({ data });
   } catch (error) {
     console.error('Error fetching revenue by client:', error);
@@ -372,7 +446,7 @@ router.get('/analytics/revenue-by-client', requireRole('ADMIN', 'SALES', 'MANAGE
 });
 
 // Sales Analytics - Invoice Status Breakdown
-router.get('/analytics/invoice-status', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/analytics/invoice-status', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const statusCounts = await prisma.invoice.groupBy({
@@ -380,13 +454,13 @@ router.get('/analytics/invoice-status', requireRole('ADMIN', 'SALES', 'MANAGER')
       _count: { id: true },
       _sum: { totalCents: true },
     });
-    
+
     const data = statusCounts.map((item) => ({
       status: item.status,
       count: item._count.id,
       amount: item._sum.totalCents || 0,
     }));
-    
+
     res.json({ data });
   } catch (error) {
     console.error('Error fetching invoice status:', error);
@@ -395,7 +469,7 @@ router.get('/analytics/invoice-status', requireRole('ADMIN', 'SALES', 'MANAGER')
 });
 
 // Sales Analytics - Sales Pipeline (Sales Orders by Status)
-router.get('/analytics/sales-pipeline', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/analytics/sales-pipeline', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const pipeline = await prisma.salesOrder.groupBy({
@@ -403,13 +477,13 @@ router.get('/analytics/sales-pipeline', requireRole('ADMIN', 'SALES', 'MANAGER')
       _count: { id: true },
       _sum: { totalCents: true },
     });
-    
+
     const data = pipeline.map((item) => ({
       status: item.status,
       count: item._count.id,
       amount: item._sum.totalCents || 0,
     }));
-    
+
     res.json({ data });
   } catch (error) {
     console.error('Error fetching sales pipeline:', error);
@@ -418,16 +492,16 @@ router.get('/analytics/sales-pipeline', requireRole('ADMIN', 'SALES', 'MANAGER')
 });
 
 // Sales Analytics - Revenue vs Expenses (Last 6 months)
-router.get('/analytics/revenue-vs-expenses', requireRole('ADMIN', 'SALES', 'MANAGER'), async (req, res) => {
+router.get('/analytics/revenue-vs-expenses', requireRole('ADMIN', 'SALES'), async (req, res) => {
   try {
     const prisma = await prismaPromise;
     const months = [];
     const now = new Date();
-    
+
     for (let i = 5; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const nextMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
-      
+
       const [revenue, expenses] = await Promise.all([
         prisma.invoice.aggregate({
           _sum: { totalCents: true },
@@ -444,18 +518,143 @@ router.get('/analytics/revenue-vs-expenses', requireRole('ADMIN', 'SALES', 'MANA
           },
         }),
       ]);
-      
+
       months.push({
         month: date.toLocaleDateString('en-US', { month: 'short' }),
         revenue: revenue._sum.totalCents || 0,
         expenses: expenses._sum.totalCents || 0,
       });
     }
-    
+
     res.json({ data: months });
   } catch (error) {
     console.error('Error fetching revenue vs expenses:', error);
     res.status(500).json({ error: 'Failed to fetch revenue vs expenses data' });
+  }
+});
+
+// Generate combined invoice PDF for a project
+router.get('/projects/:projectId/combined-invoice', async (req, res) => {
+  try {
+    const prisma = await prismaPromise;
+    const { projectId } = req.params;
+
+    // Get project with invoices
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      include: {
+        manager: { select: { name: true, email: true } },
+        invoices: {
+          orderBy: { createdAt: 'asc' }
+        }
+      }
+    });
+
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    if (!project.invoices || project.invoices.length === 0) {
+      return res.status(400).json({
+        error: 'No invoices found for this project. Please create invoices before downloading the combined PDF.'
+      });
+    }
+
+    // Create PDF document
+    const doc = new PDFDocument({ margin: 50 });
+
+    // Set response headers for PDF
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="combined_invoices_${project.title.replace(/[^a-z0-9]/gi, '_')}.pdf"`);
+
+    // Pipe PDF to response
+    doc.pipe(res);
+
+    // PDF Header
+    doc.fontSize(20).text('Combined Invoice Report', { align: 'center' });
+    doc.moveDown();
+
+    // Project Information
+    doc.fontSize(14).text(`Project: ${project.title}`, { underline: true });
+    doc.fontSize(12)
+       .text(`Client: ${project.client || 'N/A'}`)
+       .text(`Manager: ${project.manager?.name || 'N/A'}`)
+       .text(`Status: ${project.status}`)
+       .text(`Budget: ₹${(project.budgetCents / 100).toFixed(2)}`);
+
+    doc.moveDown();
+
+    // Summary Section
+    const totalAmount = project.invoices.reduce((sum, inv) => sum + (inv.totalCents || 0), 0);
+    const paidInvoices = project.invoices.filter(inv => inv.status === 'PAID');
+    const paidAmount = paidInvoices.reduce((sum, inv) => sum + (inv.totalCents || 0), 0);
+    const pendingAmount = totalAmount - paidAmount;
+
+    doc.fontSize(14).text('Invoice Summary:', { underline: true });
+    doc.fontSize(12)
+       .text(`Total Invoices: ${project.invoices.length}`)
+       .text(`Total Amount: ₹${(totalAmount / 100).toFixed(2)}`)
+       .text(`Paid Amount: ₹${(paidAmount / 100).toFixed(2)}`)
+       .text(`Pending Amount: ₹${(pendingAmount / 100).toFixed(2)}`);
+
+    doc.moveDown();
+
+    // Invoice Details Table
+    doc.fontSize(14).text('Invoice Details:', { underline: true });
+    doc.moveDown(0.5);
+
+    // Table headers
+    const tableTop = doc.y;
+    const col1 = 50;  // Invoice #
+    const col2 = 150; // Status
+    const col3 = 250; // Amount
+    const col4 = 350; // Date
+    const col5 = 450; // Days Old
+
+    doc.fontSize(10)
+       .text('Invoice #', col1, tableTop, { width: 90 })
+       .text('Status', col2, tableTop, { width: 90 })
+       .text('Amount', col3, tableTop, { width: 90 })
+       .text('Date', col4, tableTop, { width: 90 })
+       .text('Days Old', col5, tableTop, { width: 90 });
+
+    // Draw header line
+    doc.moveTo(col1, tableTop + 15)
+       .lineTo(col5 + 90, tableTop + 15)
+       .stroke();
+
+    let rowTop = tableTop + 25;
+
+    // Invoice rows
+    project.invoices.forEach((invoice, index) => {
+      const daysOld = Math.floor((new Date() - new Date(invoice.createdAt)) / (1000 * 60 * 60 * 24));
+
+      doc.fontSize(9)
+         .text(invoice.number || `INV-${invoice.id}`, col1, rowTop, { width: 90 })
+         .text(invoice.status, col2, rowTop, { width: 90 })
+         .text(`₹${(invoice.totalCents / 100).toFixed(2)}`, col3, rowTop, { width: 90 })
+         .text(new Date(invoice.createdAt).toLocaleDateString(), col4, rowTop, { width: 90 })
+         .text(daysOld.toString(), col5, rowTop, { width: 90 });
+
+      rowTop += 20;
+
+      // Add new page if needed
+      if (rowTop > 700) {
+        doc.addPage();
+        rowTop = 50;
+      }
+    });
+
+    // Footer
+    doc.fontSize(8)
+       .text(`Generated on ${new Date().toLocaleString()}`, 50, 750, { align: 'center' });
+
+    // Finalize PDF
+    doc.end();
+
+  } catch (error) {
+    console.error('Error generating combined invoice PDF:', error);
+    res.status(500).json({ error: 'Failed to generate combined invoice PDF' });
   }
 });
 

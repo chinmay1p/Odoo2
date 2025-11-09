@@ -231,7 +231,7 @@ router.get('/', async (req, res) => {
       include: {
         manager: { select: { id: true, name: true } },
         tasks: { select: { state: true } },
-        _count: { select: { tasks: true, timesheets: true, members: true } }
+        _count: { select: { tasks: true, timesheets: true, members: true, invoices: true } }
       }
     }),
     prisma.project.count({ where })
@@ -278,7 +278,8 @@ router.get('/:id', async (req, res) => {
     include: {
       manager: true,
       members: { include: { user: { select: { id: true, name: true, role: true } } } },
-      tasks: { select: { id: true, title: true, state: true, priority: true, dueDate: true, assigneeId: true } }
+      tasks: { select: { id: true, title: true, state: true, priority: true, dueDate: true, assigneeId: true } },
+      _count: { select: { tasks: true, timesheets: true, members: true, invoices: true } }
     }
   });
   if (!project) return res.status(404).json({ error: 'Not found' });
@@ -306,10 +307,19 @@ router.get('/:id', async (req, res) => {
 // Update project
 router.patch('/:id', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   const prisma = await getPrisma();
-  const { title, description, client, budgetCents, status, startDate, endDate } = req.body;
+  const { title, description, client, budgetCents, status, startDate, endDate, managerId } = req.body;
   const project = await prisma.project.update({
     where: { id: req.params.id },
-    data: { title, description, client, budgetCents, status, startDate: startDate ? new Date(startDate) : null, endDate: endDate ? new Date(endDate) : null },
+    data: {
+      title,
+      description,
+      client,
+      budgetCents,
+      status,
+      startDate: startDate ? new Date(startDate) : null,
+      endDate: endDate ? new Date(endDate) : null,
+      ...(managerId !== undefined && { managerId })
+    },
     include: {
       manager: { select: { id: true, name: true, email: true } },
       _count: { select: { tasks: true, timesheets: true, members: true } }

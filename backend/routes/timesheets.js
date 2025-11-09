@@ -47,10 +47,26 @@ router.patch('/:id', async (req, res) => {
   res.json({ timesheet: updated });
 });
 
-// Approve/Reject (Manager/Admin) - now using PATCH with status in body
+// Approve/Reject (Manager only for their projects) - using PATCH with status in body
 router.patch('/:id/approve', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
   const { status } = req.body; // Can be APPROVED or REJECTED
+
+  // Get the timesheet first to check project ownership
+  const timesheet = await prisma.timesheet.findUnique({
+    where: { id: req.params.id },
+    include: { project: true }
+  });
+
+  if (!timesheet) {
+    return res.status(404).json({ error: 'Timesheet not found' });
+  }
+
+  // Only allow managers to approve timesheets for their projects, or admin for any project
+  if (req.user.role !== 'ADMIN' && timesheet.project.managerId !== req.user.id) {
+    return res.status(403).json({ error: 'Only the project manager can approve this timesheet' });
+  }
+
   const approved = await prisma.timesheet.update({
     where: { id: req.params.id },
     data: { status, approvedById: req.user.id, approvedAt: new Date() },
@@ -62,6 +78,22 @@ router.patch('/:id/approve', requireRole('ADMIN', 'MANAGER'), async (req, res) =
 
 router.post('/:id/approve', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
+
+  // Get the timesheet first to check project ownership
+  const timesheet = await prisma.timesheet.findUnique({
+    where: { id: req.params.id },
+    include: { project: true }
+  });
+
+  if (!timesheet) {
+    return res.status(404).json({ error: 'Timesheet not found' });
+  }
+
+  // Only allow managers to approve timesheets for their projects, or admin for any project
+  if (req.user.role !== 'ADMIN' && timesheet.project.managerId !== req.user.id) {
+    return res.status(403).json({ error: 'Only the project manager can approve this timesheet' });
+  }
+
   const approved = await prisma.timesheet.update({
     where: { id: req.params.id },
     data: { status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date() },
@@ -73,6 +105,22 @@ router.post('/:id/approve', requireRole('ADMIN', 'MANAGER'), async (req, res) =>
 
 router.post('/:id/reject', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   const prisma = await prismaPromise;
+
+  // Get the timesheet first to check project ownership
+  const timesheet = await prisma.timesheet.findUnique({
+    where: { id: req.params.id },
+    include: { project: true }
+  });
+
+  if (!timesheet) {
+    return res.status(404).json({ error: 'Timesheet not found' });
+  }
+
+  // Only allow managers to reject timesheets for their projects, or admin for any project
+  if (req.user.role !== 'ADMIN' && timesheet.project.managerId !== req.user.id) {
+    return res.status(403).json({ error: 'Only the project manager can reject this timesheet' });
+  }
+
   const rejected = await prisma.timesheet.update({
     where: { id: req.params.id },
     data: { status: 'REJECTED', approvedById: req.user.id, approvedAt: new Date() },

@@ -182,7 +182,7 @@ export default function ManagerDashboard() {
                   </span>
                   <Button
                     size="sm"
-                    onClick={() => navigate('/timesheets')}
+                    onClick={() => navigate('/dashboard/timesheets')}
                     variant="outline"
                   >
                     Review
