@@ -31,7 +31,7 @@ export default function SalesDashboard() {
   const [invoices, setInvoices] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
-  
+
   // Chart data
   const [monthlyRevenue, setMonthlyRevenue] = useState([]);
   const [revenueByClient, setRevenueByClient] = useState([]);
@@ -94,7 +94,7 @@ export default function SalesDashboard() {
   }
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn max-w-[1600px] mx-auto">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Sales Dashboard</h1>
@@ -107,7 +107,7 @@ export default function SalesDashboard() {
 
       {/* KPIs */}
       {kpis && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
           <KpiCard
             title="Monthly Revenue"
             value={formatMoney(kpis.revenueMonthCents)}
@@ -388,9 +388,9 @@ function KpiCard({ title, value, trend, subtitle }) {
   return (
     <Card>
       <CardContent className="p-6">
-        <div className="text-sm text-gray-500 dark:text-gray-400 mb-1">{title}</div>
-        <div className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">{value}</div>
-        <div className={`text-xs ${trendColors[trend]}`}>{subtitle}</div>
+        <div className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">{title}</div>
+        <div className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2">{value}</div>
+        <div className={`text-sm ${trendColors[trend]}`}>{subtitle}</div>
       </CardContent>
     </Card>
   );

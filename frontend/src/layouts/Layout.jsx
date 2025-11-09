@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useTheme } from '../contexts/ThemeContext.jsx';
 import { useNotifications } from '../contexts/NotificationContext.jsx';
 import Dropdown, { DropdownItem, DropdownDivider } from '../components/Dropdown.jsx';
 import Badge from '../components/Badge.jsx';
+import logo from '../assets/logo.png';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -12,6 +13,7 @@ export default function Layout() {
   const { unreadCount } = useNotifications();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const location = useLocation();
+  const navigate = useNavigate();
 
   const navigation = [
     { name: 'Dashboard', path: '/dashboard', icon: HomeIcon, roles: ['ADMIN', 'MANAGER', 'MEMBER', 'SALES'] },
@@ -34,19 +36,30 @@ export default function Layout() {
           ${sidebarOpen ? 'w-64' : 'w-20'}
           bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800
           transition-all duration-300 flex flex-col
-          fixed h-full z-30 lg:relative
+          fixed inset-y-0 left-0 z-30 lg:relative h-screen
         `}
       >
         {/* Logo */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="h-16 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800 flex-shrink-0">
           {sidebarOpen && (
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center text-white font-bold">
-                OF
-              </div>
-              <span className="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                OneFlow
+              <img 
+                src={logo} 
+                alt="OneFloww Logo" 
+                className="w-8 h-8 object-contain"
+              />
+              <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-violet-600 bg-clip-text text-transparent">
+                OneFloww
               </span>
+            </div>
+          )}
+          {!sidebarOpen && (
+            <div className="flex justify-center">
+              <img 
+                src={logo} 
+                alt="OneFloww Logo" 
+                className="w-8 h-8 object-contain"
+              />
             </div>
           )}
           <button
@@ -85,7 +98,7 @@ export default function Layout() {
         </nav>
 
         {/* User Menu */}
-        <div className="p-4 border-t border-gray-200 dark:border-gray-800">
+        <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex-shrink-0">
           {sidebarOpen ? (
             <Dropdown
               align="left"
@@ -107,13 +120,9 @@ export default function Layout() {
                 </button>
               }
             >
-              <DropdownItem onClick={() => {}}>
+              <DropdownItem onClick={() => navigate('/dashboard/profile')}>
                 <UserIcon />
                 Profile
-              </DropdownItem>
-              <DropdownItem onClick={() => {}}>
-                <SettingsIcon />
-                Settings
               </DropdownItem>
               <DropdownDivider />
               <DropdownItem onClick={logout} variant="danger">
@@ -136,7 +145,7 @@ export default function Layout() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-h-screen">
         {/* Header */}
-        <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-6">
+        <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-6 flex-shrink-0">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}

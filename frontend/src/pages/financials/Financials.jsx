@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../api';
 import { useToast } from '../../components/Toast.jsx';
+import { exportInvoicesToCSV } from '../../utils/export.js';
 import Card, { CardHeader, CardTitle, CardContent } from '../../components/Card.jsx';
 import StatCard from '../../components/StatCard.jsx';
 import Table from '../../components/Table.jsx';
@@ -151,6 +152,26 @@ export default function Financials() {
     return true;
   });
 
+  function handleExportInvoices() {
+    try {
+      const filename = `invoices-${new Date().toISOString().split('T')[0]}.csv`;
+      exportInvoicesToCSV(filteredInvoices, filename);
+      addToast('Invoices exported successfully!', 'success');
+    } catch (error) {
+      addToast('Failed to export invoices', 'error');
+    }
+  }
+
+  function handleExportSalesOrders() {
+    try {
+      const filename = `sales-orders-${new Date().toISOString().split('T')[0]}.csv`;
+      exportInvoicesToCSV(filteredSalesOrders, filename);
+      addToast('Sales orders exported successfully!', 'success');
+    } catch (error) {
+      addToast('Failed to export sales orders', 'error');
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -298,7 +319,7 @@ export default function Financials() {
   ];
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn max-w-[1600px] mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -311,13 +332,13 @@ export default function Financials() {
         </div>
         <div className="flex gap-2">
           <Button onClick={() => setShowSOModal(true)}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
             New Sales Order
           </Button>
           <Button onClick={() => setShowInvoiceModal(true)}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
             New Invoice
@@ -327,7 +348,7 @@ export default function Financials() {
 
       {/* KPIs */}
       {kpis && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <StatCard
             title="Monthly Revenue"
             value={`₹${((kpis.revenueMonthCents || 0) / 100).toFixed(0)}`}
@@ -376,16 +397,16 @@ export default function Financials() {
         <CardHeader>
           <CardTitle>Filter Invoices</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Status
               </label>
               <select
                 value={invoiceFilters.status}
                 onChange={(e) => setInvoiceFilters({ ...invoiceFilters, status: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100 transition-all"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="DRAFT">Draft</option>
@@ -396,7 +417,7 @@ export default function Financials() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Start Date
               </label>
               <input
@@ -436,7 +457,15 @@ export default function Financials() {
       {/* Invoices */}
       <Card>
         <CardHeader>
-          <CardTitle>Invoices</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle>Invoices</CardTitle>
+            <Button variant="outline" size="sm" onClick={handleExportInvoices}>
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <Table
@@ -511,7 +540,15 @@ export default function Financials() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Sales Orders</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle>Sales Orders</CardTitle>
+            <Button variant="outline" size="sm" onClick={handleExportSalesOrders}>
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <Table

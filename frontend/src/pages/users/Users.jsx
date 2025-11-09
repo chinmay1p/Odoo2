@@ -148,7 +148,7 @@ export default function Users() {
   }
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn max-w-[1600px] mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -160,7 +160,7 @@ export default function Users() {
           </p>
         </div>
         <Button onClick={openCreateModal}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
           </svg>
           New User
@@ -168,15 +168,15 @@ export default function Users() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
         {['ADMIN', 'MANAGER', 'SALES', 'MEMBER'].map((role) => {
           const count = users.filter(u => u.role === role).length;
           return (
-            <Card key={role} padding={false} className="p-4">
-              <div className="text-sm text-gray-600 dark:text-gray-400 mb-1">
+            <Card key={role} padding={false} className="p-6">
+              <div className="text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">
                 {role}
               </div>
-              <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+              <div className="text-3xl font-bold text-gray-900 dark:text-gray-100">
                 {count}
               </div>
             </Card>
@@ -189,16 +189,16 @@ export default function Users() {
         <CardHeader>
           <CardTitle>Filter Users</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Role
               </label>
               <select
                 value={filters.role}
                 onChange={(e) => setFilters({ ...filters, role: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100 transition-all"
               >
                 <option value="ALL">All Roles</option>
                 <option value="ADMIN">Admin</option>
@@ -208,7 +208,7 @@ export default function Users() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Search
               </label>
               <input
@@ -216,7 +216,7 @@ export default function Users() {
                 value={filters.search}
                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                 placeholder="Search by name or email..."
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
+                className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100 transition-all"
               />
             </div>
             <div className="flex items-end">
@@ -225,11 +225,14 @@ export default function Users() {
                 onClick={() => setFilters({ role: 'ALL', search: '' })}
                 className="w-full"
               >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
                 Clear Filters
               </Button>
             </div>
           </div>
-          <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          <div className="mt-4 text-sm text-gray-600 dark:text-gray-400">
             Showing {filteredUsers.length} of {users.length} users
           </div>
         </CardContent>

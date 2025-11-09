@@ -23,6 +23,18 @@ export default function TaskBoard() {
   const [tasks, setTasks] = useState([]);
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Filter states
+  const [searchInput, setSearchInput] = useState('');
+  const [filters, setFilters] = useState({
+    search: '',
+    state: 'ALL',
+    priority: 'ALL',
+    assigneeId: 'ALL',
+    createdById: 'ALL',
+    dueDateFrom: '',
+    dueDateTo: ''
+  });
+  const [showFilters, setShowFilters] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [form, setForm] = useState({
@@ -37,9 +49,26 @@ export default function TaskBoard() {
   const [showMembersModal, setShowMembersModal] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
 
+  // Load project and users when projectId changes
   useEffect(() => {
     loadData();
   }, [projectId]);
+
+  // Debounce search input to avoid reload on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setFilters((prev) => ({ ...prev, search: searchInput }));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // Reload tasks when filters change
+  useEffect(() => {
+    // Don't reload if project not loaded yet
+    if (!project) return;
+    loadTasks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
 
   useWebsocket([{ projectId }], (msg) => {
     if (msg.type === 'task_update') {
@@ -50,15 +79,16 @@ export default function TaskBoard() {
   async function loadData() {
     try {
       setLoading(true);
-      const [projectRes, tasksRes, usersRes] = await Promise.all([
+      // Load project details and users; tasks are loaded via loadTasks (respecting filters)
+      const [projectRes, usersRes] = await Promise.all([
         api.get(`/projects/${projectId}`).catch(() => ({ data: { project: null } })),
-        api.get(`/tasks/project/${projectId}`),
         api.get('/users').catch(() => ({ data: { users: [] } }))
       ]);
 
       setProject(projectRes.data.project);
-      setTasks(tasksRes.data.tasks || []);
       setUsers(usersRes.data.users || []);
+      // Load tasks using current filters
+      await loadTasks();
     } catch (error) {
       addToast('Failed to load tasks', 'error');
     } finally {
@@ -68,7 +98,16 @@ export default function TaskBoard() {
 
   async function loadTasks() {
     try {
-      const res = await api.get(`/tasks/project/${projectId}`);
+      const params = {};
+      if (filters.search) params.search = filters.search;
+      if (filters.state && filters.state !== 'ALL') params.state = filters.state;
+      if (filters.priority && filters.priority !== 'ALL') params.priority = filters.priority;
+      if (filters.assigneeId && filters.assigneeId !== 'ALL') params.assigneeId = filters.assigneeId;
+      if (filters.createdById && filters.createdById !== 'ALL') params.createdById = filters.createdById;
+      if (filters.dueDateFrom) params.dueDateFrom = filters.dueDateFrom;
+      if (filters.dueDateTo) params.dueDateTo = filters.dueDateTo;
+
+      const res = await api.get(`/tasks/project/${projectId}`, { params });
       setTasks(res.data.tasks || []);
     } catch (error) {
       console.error('Failed to reload tasks:', error);
@@ -148,7 +187,7 @@ export default function TaskBoard() {
   }
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn max-w-[1600px] mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
@@ -171,7 +210,7 @@ export default function TaskBoard() {
         </div>
         {canManage && (
           <Button onClick={() => setModalOpen(true)}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
             New Task
@@ -194,15 +233,15 @@ export default function TaskBoard() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {TASK_STATES.map((state) => {
           const count = tasks.filter(t => t.state === state).length;
           return (
-            <Card key={state} padding={false} className="p-4">
-              <div className="text-sm text-gray-600 dark:text-gray-400 mb-1">
+            <Card key={state} padding={false} className="p-6">
+              <div className="text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">
                 {state.replace('_', ' ')}
               </div>
-              <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+              <div className="text-3xl font-bold text-gray-900 dark:text-gray-100">
                 {count}
               </div>
             </Card>
@@ -264,20 +303,166 @@ export default function TaskBoard() {
         </Card>
       )}
 
+      {/* Search & Filters */}
+      <Card>
+        <CardContent className="p-6">
+          <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center">
+            {/* Search Bar */}
+            <div className="flex-1 w-full lg:w-auto">
+              <Input
+                type="text"
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                placeholder="Search tasks..."
+                leftIcon={
+                  <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                }
+              />
+            </div>
+
+            {/* Filter Button */}
+            <Button
+              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+              variant={Object.values(filters).some(v => v && v !== '') ? "primary" : "secondary"}
+              className="w-full lg:w-auto"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+              </svg>
+              Filters
+              {Object.values(filters).filter(v => v && v !== '').length > 0 && (
+                <span className="ml-2 px-2 py-1 bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold rounded-full min-w-[20px]">
+                  {Object.values(filters).filter(v => v && v !== '').length}
+                </span>
+              )}
+            </Button>
+          </div>
+
+          {/* Advanced Filters */}
+          {showAdvancedFilters && (
+            <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 space-y-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Advanced Filters</h3>
+                <button
+                  onClick={handleClearFilters}
+                  className="text-sm text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                  Clear All
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    State
+                  </label>
+                  <select
+                    value={filters.state}
+                    onChange={(e) => setFilters(prev => ({ ...prev, state: e.target.value }))}
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-all"
+                  >
+                    <option value="">All States</option>
+                    {TASK_STATES.map(state => (
+                      <option key={state} value={state}>{state.replace('_', ' ')}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Priority
+                  </label>
+                  <select
+                    value={filters.priority}
+                    onChange={(e) => setFilters(prev => ({ ...prev, priority: e.target.value }))}
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-all"
+                  >
+                    <option value="">All Priorities</option>
+                    {TASK_PRIORITIES.map(priority => (
+                      <option key={priority} value={priority}>{priority}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Assignee
+                  </label>
+                  <select
+                    value={filters.assigneeId}
+                    onChange={(e) => setFilters(prev => ({ ...prev, assigneeId: e.target.value }))}
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-all"
+                  >
+                    <option value="">All Assignees</option>
+                    <option value="UNASSIGNED">Unassigned</option>
+                    {users.map(user => (
+                      <option key={user.id} value={user.id}>{user.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Created By
+                  </label>
+                  <select
+                    value={filters.createdById}
+                    onChange={(e) => setFilters(prev => ({ ...prev, createdById: e.target.value }))}
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-all"
+                  >
+                    <option value="">All Creators</option>
+                    {users.map(user => (
+                      <option key={user.id} value={user.id}>{user.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Due Date From
+                  </label>
+                  <Input
+                    type="date"
+                    value={filters.dueDateFrom}
+                    onChange={(e) => setFilters(prev => ({ ...prev, dueDateFrom: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Due Date To
+                  </label>
+                  <Input
+                    type="date"
+                    value={filters.dueDateTo}
+                    onChange={(e) => setFilters(prev => ({ ...prev, dueDateTo: e.target.value }))}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {TASK_STATES.map((state) => (
           <div key={state} className="flex flex-col">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-semibold text-gray-900 dark:text-gray-100">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-semibold text-lg text-gray-900 dark:text-gray-100">
                 {state.replace('_', ' ')}
               </h2>
-              <span className="text-sm text-gray-500 dark:text-gray-400">
+              <span className="text-sm text-gray-500 dark:text-gray-400 font-medium">
                 {tasks.filter(t => t.state === state).length}
               </span>
             </div>
 
-            <div className="space-y-3 flex-1">
+            <div className="space-y-4 flex-1">
               {tasks
                 .filter(t => t.state === state)
                 .map((task) => (

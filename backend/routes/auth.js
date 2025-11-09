@@ -5,6 +5,7 @@ import { getPrisma } from '../utils/db.js';
 import crypto from 'crypto';
 import { signAccessToken, signRefreshToken, setAuthCookies, clearAuthCookies, verifyRefreshToken } from '../utils/jwt.js';
 import { getGitHubUser } from '../utils/github.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -30,10 +31,10 @@ router.post(
     }
 
     const { email, password, name, role, githubUsername } = req.body;
-    
+
     // Normalize githubUsername: treat empty string, null, undefined as null
-    const normalizedGitHubUsername = githubUsername && typeof githubUsername === 'string' 
-      ? githubUsername.trim() || null 
+    const normalizedGitHubUsername = githubUsername && typeof githubUsername === 'string'
+      ? githubUsername.trim() || null
       : null;
     const prisma = await getPrisma();
     const existing = await prisma.user.findUnique({ where: { email } });
@@ -189,5 +190,50 @@ router.post('/reset-password', [body('token').notEmpty(), body('password').isLen
   ]);
   res.json({ success: true });
 });
+
+// Change password (authenticated users)
+router.post('/change-password',
+  requireAuth,
+  [
+    body('currentPassword').notEmpty().withMessage('Current password is required'),
+    body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters')
+  ],
+  async (req, res) => {
+    const validationErrors = validationResult(req);
+    if (!validationErrors.isEmpty()) {
+      return res.status(400).json({ error: validationErrors.array()[0].msg });
+    }
+
+    const { currentPassword, newPassword } = req.body;
+    const userId = req.user.id;
+
+    try {
+      const prisma = await getPrisma();
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      // Verify current password
+      const isValid = await bcrypt.compare(currentPassword, user.password);
+      if (!isValid) {
+        return res.status(401).json({ error: 'Current password is incorrect' });
+      }
+
+      // Hash and update new password
+      const hash = await bcrypt.hash(newPassword, 12);
+      await prisma.user.update({
+        where: { id: userId },
+        data: { password: hash }
+      });
+
+      res.json({ success: true, message: 'Password changed successfully' });
+    } catch (error) {
+      console.error('Change password error:', error);
+      res.status(500).json({ error: 'Failed to change password' });
+    }
+  }
+);
 
 export default router;

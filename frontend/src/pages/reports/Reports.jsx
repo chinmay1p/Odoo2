@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../api';
 import { useToast } from '../../components/Toast.jsx';
+import {
+  exportProjectsToCSV,
+  exportTimesheetsToCSV,
+  exportExpensesToCSV,
+  exportToCSV
+} from '../../utils/export.js';
 import Card, { CardHeader, CardTitle, CardContent } from '../../components/Card.jsx';
 import StatCard from '../../components/StatCard.jsx';
 import Table from '../../components/Table.jsx';
@@ -241,12 +247,61 @@ export default function Reports() {
     },
   ];
 
-  function exportToCSV() {
-    addToast('Export functionality coming soon', 'info');
+  function exportReportToCSV() {
+    try {
+      const date = new Date().toISOString().split('T')[0];
+
+      switch (reportType) {
+        case 'projects':
+          exportProjectsToCSV(filteredProjects, `projects-report-${date}.csv`);
+          addToast('Projects report exported successfully!', 'success');
+          break;
+
+        case 'timesheets':
+          exportTimesheetsToCSV(filteredTimesheets, `timesheets-report-${date}.csv`);
+          addToast('Timesheets report exported successfully!', 'success');
+          break;
+
+        case 'expenses':
+          exportExpensesToCSV(filteredExpenses, `expenses-report-${date}.csv`);
+          addToast('Expenses report exported successfully!', 'success');
+          break;
+
+        case 'users':
+          const userColumns = [
+            { header: 'Name', accessor: 'name' },
+            { header: 'Email', accessor: 'email' },
+            { header: 'Role', accessor: 'role' },
+            {
+              header: 'Total Hours',
+              accessor: (row) => {
+                const userTimesheets = timesheets.filter(t => t.userId === row.id);
+                return userTimesheets.reduce((sum, t) => sum + t.hours, 0).toFixed(2);
+              }
+            },
+            {
+              header: 'Total Expenses',
+              accessor: (row) => {
+                const userExpenses = expenses.filter(e => e.userId === row.id);
+                const total = userExpenses.reduce((sum, e) => sum + e.amountCents, 0);
+                return `₹${(total / 100).toFixed(2)}`;
+              }
+            },
+          ];
+          exportToCSV(filteredUsers, userColumns, `users-report-${date}.csv`);
+          addToast('Users report exported successfully!', 'success');
+          break;
+
+        default:
+          addToast('Please select a report type', 'warning');
+      }
+    } catch (error) {
+      addToast('Failed to export report', 'error');
+    }
   }
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn max-w-[1600px] mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -257,8 +312,8 @@ export default function Reports() {
             View analytics and generate reports
           </p>
         </div>
-        <Button onClick={exportToCSV}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <Button onClick={exportReportToCSV}>
+          <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
           Export CSV
@@ -266,7 +321,7 @@ export default function Reports() {
       </div>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
           title="Total Projects"
           value={projects.length}
@@ -414,10 +469,9 @@ export default function Reports() {
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
                     >
                       <option value="ALL">All Statuses</option>
-                      <option value="SUBMITTED">Submitted</option>
+                      <option value="PENDING">Pending</option>
                       <option value="APPROVED">Approved</option>
                       <option value="REJECTED">Rejected</option>
-                      <option value="OVERRIDDEN">Overridden</option>
                     </select>
                   </div>
                   <div>
@@ -474,10 +528,8 @@ export default function Reports() {
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-100"
                     >
                       <option value="ALL">All Statuses</option>
-                      <option value="DRAFT">Draft</option>
-                      <option value="SUBMITTED">Submitted</option>
+                      <option value="PENDING">Pending</option>
                       <option value="APPROVED">Approved</option>
-                      <option value="REIMBURSED">Reimbursed</option>
                       <option value="REJECTED">Rejected</option>
                     </select>
                   </div>

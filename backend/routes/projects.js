@@ -113,16 +113,16 @@ router.post('/', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
 // List projects (role filters + advanced filtering)
 router.get('/', async (req, res) => {
   const prisma = await getPrisma();
-  
+
   // Extract query parameters for filtering
-  const { 
-    search, 
-    status, 
-    client, 
+  const {
+    search,
+    status,
+    client,
     managerId,
-    startDateFrom, 
-    startDateTo, 
-    endDateFrom, 
+    startDateFrom,
+    startDateTo,
+    endDateFrom,
     endDateTo,
     budgetMin,
     budgetMax,
@@ -205,7 +205,7 @@ router.get('/', async (req, res) => {
   }
 
   // Combine base WHERE with filters
-  const where = filters.length > 0 
+  const where = filters.length > 0
     ? { AND: [baseWhere, ...filters] }
     : baseWhere;
 
@@ -259,7 +259,7 @@ router.get('/', async (req, res) => {
     };
   });
 
-  res.json({ 
+  res.json({
     projects: projectsWithProgress,
     pagination: {
       currentPage: pageNum,

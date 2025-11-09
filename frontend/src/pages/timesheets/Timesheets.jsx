@@ -9,6 +9,7 @@ import Modal from '../../components/Modal.jsx';
 import Table from '../../components/Table.jsx';
 import { StatusBadge } from '../../components/Badge.jsx';
 import LoadingSpinner from '../../components/LoadingSpinner.jsx';
+import { exportTimesheetsToCSV } from '../../utils/export.js';
 
 export default function Timesheets() {
   const { user } = useAuth();
@@ -230,6 +231,16 @@ export default function Timesheets() {
     }
   }
 
+  function handleExport() {
+    try {
+      const filename = `timesheets-${new Date().toISOString().split('T')[0]}.csv`;
+      exportTimesheetsToCSV(filteredTimesheets, filename);
+      addToast('Timesheets exported successfully!', 'success');
+    } catch (error) {
+      addToast('Failed to export timesheets', 'error');
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -239,7 +250,7 @@ export default function Timesheets() {
   }
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn max-w-[1600px] mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -251,7 +262,7 @@ export default function Timesheets() {
           </p>
         </div>
         <Button onClick={() => setModalOpen(true)}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
           </svg>
           Log Time
@@ -259,7 +270,7 @@ export default function Timesheets() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         <Card padding={false} className="p-6">
           <div className="flex items-center justify-between">
             <div>
@@ -317,18 +328,18 @@ export default function Timesheets() {
 
       {/* Filters */}
       <Card>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
             <Select
               label="Status"
               value={filters.status}
               onChange={(e) => setFilters({ ...filters, status: e.target.value })}
             >
               <option value="ALL">All Status</option>
+              <option value="DRAFT">Draft</option>
               <option value="SUBMITTED">Submitted</option>
               <option value="APPROVED">Approved</option>
               <option value="REJECTED">Rejected</option>
-              <option value="OVERRIDDEN">Overridden</option>
             </Select>
 
             <Select
@@ -368,7 +379,7 @@ export default function Timesheets() {
           </div>
 
           {(filters.status !== 'ALL' || filters.billable !== 'ALL' || filters.projectId !== 'ALL' || filters.startDate || filters.endDate) && (
-            <div className="mt-4 flex items-center gap-2">
+            <div className="mt-6 flex items-center gap-2">
               <span className="text-sm text-gray-600 dark:text-gray-400">
                 Showing {filteredTimesheets.length} of {timesheets.length} timesheets
               </span>
@@ -383,6 +394,9 @@ export default function Timesheets() {
                   endDate: ''
                 })}
               >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
                 Clear Filters
               </Button>
             </div>
@@ -402,7 +416,7 @@ export default function Timesheets() {
                 </svg>
                 Filter
               </Button>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" onClick={handleExport}>
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>

@@ -90,11 +90,11 @@ router.post('/', requireRole('ADMIN', 'MANAGER', 'MEMBER'), upload.single('recei
 // List expenses (role scope + advanced filtering)
 router.get('/', async (req, res) => {
   const prisma = await prismaPromise;
-  
+
   // Extract query parameters for filtering
-  const { 
-    search, 
-    status, 
+  const {
+    search,
+    status,
     projectId,
     taskId,
     userId,
@@ -111,7 +111,7 @@ router.get('/', async (req, res) => {
 
   // Base WHERE clause for role-based access
   let baseWhere = {};
-  
+
   // MEMBER sees only their own expenses
   if (req.user.role === 'MEMBER') {
     baseWhere.userId = req.user.id;
@@ -184,7 +184,7 @@ router.get('/', async (req, res) => {
   }
 
   // Combine base WHERE with filters
-  const where = filters.length > 0 
+  const where = filters.length > 0
     ? { AND: [baseWhere, ...filters] }
     : baseWhere;
 
@@ -209,17 +209,17 @@ router.get('/', async (req, res) => {
       orderBy,
       skip,
       take: size,
-      include: { 
-        user: { select: { id: true, name: true, email: true } }, 
-        project: { select: { id: true, title: true } }, 
-        task: { select: { id: true, title: true } }, 
-        approvedBy: { select: { id: true, name: true } } 
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        project: { select: { id: true, title: true } },
+        task: { select: { id: true, title: true } },
+        approvedBy: { select: { id: true, name: true } }
       }
     }),
     prisma.expense.count({ where })
   ]);
 
-  res.json({ 
+  res.json({
     expenses,
     pagination: {
       currentPage: pageNum,

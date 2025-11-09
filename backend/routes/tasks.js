@@ -42,15 +42,15 @@ router.post('/', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
 // List tasks for project with advanced filtering
 router.get('/project/:projectId', async (req, res) => {
   const prisma = await prismaPromise;
-  
+
   // Extract query parameters for filtering
-  const { 
-    search, 
-    state, 
-    priority, 
+  const {
+    search,
+    state,
+    priority,
     assigneeId,
     createdById,
-    dueDateFrom, 
+    dueDateFrom,
     dueDateTo,
     sortBy = 'createdAt',
     sortOrder = 'desc',
@@ -133,7 +133,7 @@ router.get('/project/:projectId', async (req, res) => {
     prisma.task.count({ where })
   ]);
 
-  res.json({ 
+  res.json({
     tasks,
     pagination: {
       currentPage: pageNum,

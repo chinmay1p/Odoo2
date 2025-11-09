@@ -1,0 +1,38 @@
+<svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Circle background gradient -->
+  <defs>
+    <linearGradient id="circleGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#c084fc;stop-opacity:0.3" />
+      <stop offset="50%" style="stop-color:#a855f7;stop-opacity:0.5" />
+      <stop offset="100%" style="stop-color:#7c3aed;stop-opacity:0.7" />
+    </linearGradient>
+    <linearGradient id="arrowGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#8b5cf6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#6d28d9;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="barsGradient" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" style="stop-color:#c084fc;stop-opacity:0.8" />
+      <stop offset="100%" style="stop-color:#a855f7;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer circle ring -->
+  <circle cx="200" cy="130" r="90" stroke="url(#circleGradient)" stroke-width="20" fill="none" opacity="0.6"/>
+
+  <!-- Inner bars (chart columns) -->
+  <rect x="175" y="110" width="15" height="40" rx="3" fill="url(#barsGradient)" opacity="0.7"/>
+  <rect x="195" y="95" width="15" height="55" rx="3" fill="url(#barsGradient)" opacity="0.85"/>
+  <rect x="215" y="85" width="15" height="65" rx="3" fill="url(#barsGradient)"/>
+
+  <!-- Arrow -->
+  <path d="M 150 100 Q 180 70 230 80 L 260 70 L 250 100 L 270 110 L 230 100 Q 190 95 165 120"
+        fill="url(#arrowGradient)"
+        stroke="#6d28d9"
+        stroke-width="3"/>
+
+  <!-- Text -->
+  <text x="200" y="290" font-family="Arial, sans-serif" font-size="72" font-weight="300"
+        fill="url(#barsGradient)" text-anchor="middle" letter-spacing="8">
+    ONEFLOWW
+  </text>
+</svg>
